@@ -1,0 +1,46 @@
+---
+# Top-level mapping: host groups -> roles.
+#
+# Packer runs the per-service playbook (e.g. dora.yml) against a single build
+# instance, so site.yml's group names matter mainly for ad-hoc dynamic-inventory
+# runs. Each play applies `common` first (base + Alloy), then the runtime, then
+# the service role.
+
+- name: maps
+  hosts: maps
+  become: true
+  roles:
+    - common
+    - node-runtime
+    - maps
+
+- name: dora
+  hosts: dora
+  become: true
+  roles:
+    - common
+    - python-runtime
+    - dora
+
+- name: backpack
+  hosts: backpack
+  become: true
+  roles:
+    - common
+    - python-runtime
+    - backpack
+
+- name: tico
+  hosts: tico
+  become: true
+  roles:
+    - common
+    - python-runtime
+    - tico
+
+- name: boots
+  hosts: boots
+  become: true
+  roles:
+    - common
+    - go-runtime

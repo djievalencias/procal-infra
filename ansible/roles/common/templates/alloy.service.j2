@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Grafana Alloy (procal observability agent)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User={{ alloy_user }}
+Group={{ alloy_user }}
+ExecStart=/usr/local/bin/alloy run {{ alloy_config_dir }}/config.alloy \
+  --storage.path={{ alloy_data_dir }}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

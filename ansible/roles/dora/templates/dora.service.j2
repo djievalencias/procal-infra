@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+[Unit]
+Description=dora — FastAPI system of record (gunicorn + uvicorn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ common_service_user }}
+Group={{ common_service_group }}
+WorkingDirectory={{ dora_app_dir }}
+EnvironmentFile=/opt/dora/shared/dora.env
+ExecStart={{ dora_exec }}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+---
+# maps — Next.js BFF / web UI, Node standalone server on :5173.
+common_service_user: "maps"
+common_service_group: "maps"
+
+maps_port: 5173
+maps_app_dir: "/opt/maps/current"
+maps_exec: "/usr/bin/node {{ maps_app_dir }}/server.js"
+
+# Connective env (placeholders; real values rendered from SSM at deploy time).
+maps_app_env: "dev"
+maps_dora_internal_url: "https://dora.procal.internal"
+maps_self_url: "https://procal.devopsinstitute.id"

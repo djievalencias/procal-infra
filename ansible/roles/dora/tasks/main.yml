@@ -1,0 +1,25 @@
+---
+- name: Render the dora EnvironmentFile
+  ansible.builtin.template:
+    src: dora.env.j2
+    dest: "/opt/dora/shared/dora.env"
+    owner: "{{ common_service_user }}"
+    group: "{{ common_service_group }}"
+    mode: "0640"
+  notify: Restart dora
+
+- name: Install the dora systemd unit
+  ansible.builtin.template:
+    src: dora.service.j2
+    dest: /etc/systemd/system/dora.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart dora
+
+- name: Enable dora at boot
+  ansible.builtin.systemd:
+    name: dora
+    enabled: true

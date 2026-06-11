@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+[Unit]
+Description=tico — PDF / document service (gunicorn + uvicorn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ common_service_user }}
+Group={{ common_service_group }}
+WorkingDirectory={{ tico_app_dir }}
+EnvironmentFile=/opt/tico/shared/tico.env
+ExecStart={{ tico_exec }}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

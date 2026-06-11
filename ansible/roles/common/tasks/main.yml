@@ -1,0 +1,39 @@
+---
+- name: Install base packages
+  ansible.builtin.dnf:
+    name: "{{ common_base_packages }}"
+    state: present
+
+- name: Ensure chrony (time sync) is enabled
+  ansible.builtin.service:
+    name: chronyd
+    enabled: true
+
+- name: Create the service group
+  ansible.builtin.group:
+    name: "{{ common_service_group }}"
+    system: true
+    state: present
+
+- name: Create the service user
+  ansible.builtin.user:
+    name: "{{ common_service_user }}"
+    group: "{{ common_service_group }}"
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+    state: present
+
+- name: Create the /opt/<svc> release layout
+  ansible.builtin.file:
+    path: "{{ common_app_root }}/{{ common_service_user }}/{{ item }}"
+    state: directory
+    owner: "{{ common_service_user }}"
+    group: "{{ common_service_group }}"
+    mode: "0755"
+  loop:
+    - releases
+    - shared
+
+- name: Install the Alloy observability agent
+  ansible.builtin.include_tasks: alloy.yml

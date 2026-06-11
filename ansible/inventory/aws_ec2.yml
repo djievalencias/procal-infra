@@ -1,0 +1,31 @@
+---
+# Dynamic inventory by EC2 tag (amazon.aws.aws_ec2 plugin).
+#
+# NOTE: Packer runs these playbooks against a transient build instance over the
+# SSM communicator, so this dynamic inventory is NOT used during image bake.
+# It is provided as an example for ad-hoc runs against the live fleet (e.g.
+# `ansible-inventory -i inventory/aws_ec2.yml --graph`). All standard rollouts
+# happen via `aws ssm send-command`, per deployment/cicd.md — Ansible is for
+# image configuration, not live config management.
+#
+# Requires: `pip install boto3 botocore` and AWS creds (OIDC/role) in the env.
+#
+# plugin: amazon.aws.aws_ec2
+# regions:
+#   - ap-southeast-3
+# # Only consider instances that belong to procal.
+# filters:
+#   tag:Project: procal
+#   instance-state-name: running
+# # Group hosts by their Service / Environment tags so playbooks/site.yml can
+# # map groups -> roles (e.g. group "dora" -> the dora role).
+# keyed_groups:
+#   - key: tags.Service
+#     prefix: ""
+#     separator: ""
+#   - key: tags.Environment
+#     prefix: env
+# hostnames:
+#   - private-ip-address
+# compose:
+#   ansible_host: private_ip_address

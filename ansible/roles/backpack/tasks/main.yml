@@ -1,0 +1,42 @@
+---
+- name: Render the backpack EnvironmentFile
+  ansible.builtin.template:
+    src: backpack.env.j2
+    dest: "/opt/backpack/shared/backpack.env"
+    owner: "{{ common_service_user }}"
+    group: "{{ common_service_group }}"
+    mode: "0640"
+  notify:
+    - Restart backpack-api
+    - Restart backpack-projector
+
+- name: Install the backpack-api systemd unit
+  ansible.builtin.template:
+    src: backpack-api.service.j2
+    dest: /etc/systemd/system/backpack-api.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart backpack-api
+
+- name: Install the backpack-projector systemd unit
+  ansible.builtin.template:
+    src: backpack-projector.service.j2
+    dest: /etc/systemd/system/backpack-projector.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+
+- name: Enable backpack-api at boot
+  ansible.builtin.systemd:
+    name: backpack-api
+    enabled: true
+
+- name: Set backpack-projector boot state
+  ansible.builtin.systemd:
+    name: backpack-projector
+    enabled: "{{ backpack_projector_enabled | bool }}"

@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+[Unit]
+Description=maps — Next.js BFF / web UI
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ common_service_user }}
+Group={{ common_service_group }}
+WorkingDirectory={{ maps_app_dir }}
+EnvironmentFile=/opt/maps/shared/maps.env
+ExecStart={{ maps_exec }}
+Restart=always
+RestartSec=5
+# App code is delivered to /opt/maps/releases/<sha> by SSM; current -> release.
+ExecStartPre=/usr/bin/test -x {{ maps_app_dir }}/server.js
+
+[Install]
+WantedBy=multi-user.target

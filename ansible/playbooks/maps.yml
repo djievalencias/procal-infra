@@ -1,0 +1,10 @@
+---
+# maps image: base + Alloy + Node runtime + maps systemd unit. No app code.
+# Run by packer/maps.pkr.hcl against the transient build instance.
+- name: Configure the maps image
+  hosts: all
+  become: true
+  roles:
+    - common
+    - node-runtime
+    - maps

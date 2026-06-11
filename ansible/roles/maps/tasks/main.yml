@@ -1,0 +1,25 @@
+---
+- name: Render the maps EnvironmentFile
+  ansible.builtin.template:
+    src: maps.env.j2
+    dest: "/opt/maps/shared/maps.env"
+    owner: "{{ common_service_user }}"
+    group: "{{ common_service_group }}"
+    mode: "0640"
+  notify: Restart maps
+
+- name: Install the maps systemd unit
+  ansible.builtin.template:
+    src: maps.service.j2
+    dest: /etc/systemd/system/maps.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart maps
+
+- name: Enable maps at boot
+  ansible.builtin.systemd:
+    name: maps
+    enabled: true

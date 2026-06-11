@@ -1,0 +1,20 @@
+---
+# tico — PDF/document service, FastAPI gunicorn + uvicorn on :8000. No DB;
+# writes rendered PDFs to the documents S3 bucket; validates JWT only.
+common_service_user: "tico"
+common_service_group: "tico"
+
+tico_port: 8000
+tico_workers: 2
+tico_app_dir: "/opt/tico/current"
+tico_venv: "/opt/tico/shared/venv"
+tico_exec: >-
+  {{ tico_venv }}/bin/gunicorn app.main:app
+  --worker-class uvicorn.workers.UvicornWorker
+  --workers {{ tico_workers }}
+  --bind 0.0.0.0:{{ tico_port }}
+
+# Connective env placeholders (rendered from SSM at deploy time).
+tico_app_env: "dev"
+tico_documents_bucket: "procal-documents-dev"
+tico_dora_internal_url: "https://dora.procal.internal"

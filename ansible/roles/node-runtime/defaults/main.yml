@@ -1,0 +1,4 @@
+---
+# Node.js runtime for maps (Next.js standalone server).
+node_major_version: "20"
+node_nodesource_repo: "https://rpm.nodesource.com/setup_{{ node_major_version }}.x"

@@ -1,0 +1,9 @@
+---
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Restart maps
+  ansible.builtin.systemd:
+    name: maps
+    state: restarted

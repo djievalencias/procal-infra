@@ -1,0 +1,11 @@
+---
+# Go runtime support for the boots binary.
+#
+# boots ships as a single static binary (CGO_ENABLED=0) and runs on Lambda
+# (provided.al2023, amd64) in production — see infrastructure-plan.md. This
+# role exists for the path where the binary is placed on an EC2 box (e.g. a
+# build/staging host); no Go toolchain is needed at runtime, only binary
+# placement under /opt/boots. The toolchain install is optional.
+go_version: "1.22.5"
+go_arch: "amd64"
+go_install_toolchain: false

@@ -1,0 +1,10 @@
+---
+# tico image: base + Alloy + Python runtime + tico systemd unit. No app code.
+# Run by packer/tico.pkr.hcl against the transient build instance.
+- name: Configure the tico image
+  hosts: all
+  become: true
+  roles:
+    - common
+    - python-runtime
+    - tico

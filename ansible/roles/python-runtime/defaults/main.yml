@@ -1,0 +1,11 @@
+---
+# Python runtime for dora / backpack / tico (FastAPI + gunicorn/uvicorn).
+python_packages:
+  - python3.12
+  - python3.12-pip
+  - python3.12-devel
+  - gcc
+
+# Each service gets its own venv at /opt/<svc>/shared/venv. The per-service
+# role passes its service user in; the venv owner is that user.
+python_venv_path: "/opt/{{ common_service_user }}/shared/venv"

@@ -1,0 +1,27 @@
+---
+- name: Install Python 3.12 and build deps
+  ansible.builtin.dnf:
+    name: "{{ python_packages }}"
+    state: present
+
+- name: Create the service virtualenv
+  ansible.builtin.command:
+    cmd: "python3.12 -m venv {{ python_venv_path }}"
+    creates: "{{ python_venv_path }}/bin/activate"
+
+- name: Upgrade pip / setuptools / wheel in the venv
+  ansible.builtin.pip:
+    name:
+      - pip
+      - setuptools
+      - wheel
+    state: latest
+    virtualenv: "{{ python_venv_path }}"
+
+- name: Set ownership of the venv to the service user
+  ansible.builtin.file:
+    path: "{{ python_venv_path }}"
+    state: directory
+    recurse: true
+    owner: "{{ common_service_user }}"
+    group: "{{ common_service_group }}"

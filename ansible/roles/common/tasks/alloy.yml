@@ -1,0 +1,72 @@
+---
+# Install + configure Grafana Alloy to ship journald -> Loki and node metrics
+# -> Mimir on the self-hosted ops host (grafana.procal.internal).
+- name: Create the alloy system user
+  ansible.builtin.user:
+    name: "{{ alloy_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+    groups: systemd-journal
+    append: true
+    state: present
+
+- name: Create the alloy directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ alloy_user }}"
+    group: "{{ alloy_user }}"
+    mode: "0755"
+  loop:
+    - "{{ alloy_config_dir }}"
+    - "{{ alloy_data_dir }}"
+
+- name: Download the Alloy release archive (amd64)
+  ansible.builtin.get_url:
+    url: "https://github.com/grafana/alloy/releases/download/v{{ alloy_version }}/alloy-linux-{{ alloy_arch }}.zip"
+    dest: "/tmp/alloy-{{ alloy_version }}.zip"
+    mode: "0644"
+
+- name: Unpack the Alloy binary
+  ansible.builtin.unarchive:
+    src: "/tmp/alloy-{{ alloy_version }}.zip"
+    dest: /usr/local/bin
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Normalise the Alloy binary name
+  ansible.builtin.copy:
+    src: "/usr/local/bin/alloy-linux-{{ alloy_arch }}"
+    dest: /usr/local/bin/alloy
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Render the Alloy configuration (journald -> Loki, node metrics -> Mimir)
+  ansible.builtin.template:
+    src: alloy.river.j2
+    dest: "{{ alloy_config_dir }}/config.alloy"
+    owner: "{{ alloy_user }}"
+    group: "{{ alloy_user }}"
+    mode: "0644"
+  notify: Restart alloy
+
+- name: Install the Alloy systemd unit
+  ansible.builtin.template:
+    src: alloy.service.j2
+    dest: /etc/systemd/system/alloy.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart alloy
+
+- name: Enable Alloy at boot
+  ansible.builtin.systemd:
+    name: alloy
+    enabled: true

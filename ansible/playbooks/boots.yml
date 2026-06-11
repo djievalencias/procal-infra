@@ -1,0 +1,9 @@
+---
+# boots image (EC2/standalone path only — boots is a Lambda in prod).
+# base + Alloy + go-runtime (binary placement).
+- name: Configure the boots image
+  hosts: all
+  become: true
+  roles:
+    - common
+    - go-runtime

@@ -1,0 +1,33 @@
+---
+# Base packages installed on every procal AMI.
+common_base_packages:
+  - curl
+  - tar
+  - gzip
+  - jq
+  - rsync
+  - chrony
+  - awscli
+
+# The service user that owns /opt/<svc> and runs the systemd unit.
+# Overridden per service role (defaults/main.yml) — e.g. "dora", "maps".
+common_service_user: "procal"
+common_service_group: "procal"
+
+# Standard release layout under /opt/<svc>.
+#   /opt/<svc>/releases/<sha>/   <- each immutable artifact, pulled by SSM
+#   /opt/<svc>/current           <- symlink -> the active release
+common_app_root: "/opt"
+
+# --- Grafana Alloy (observability agent) -----------------------------------
+# Ships journald -> Loki and node metrics -> Mimir on the ops host.
+alloy_version: "1.5.1"
+alloy_arch: "amd64"
+alloy_user: "alloy"
+alloy_config_dir: "/etc/alloy"
+alloy_data_dir: "/var/lib/alloy"
+
+# Ops-host LGTM endpoints (resolved via the private hosted zone).
+# Rendered into alloy.river by templates/alloy.river.j2.
+alloy_loki_url: "http://grafana.procal.internal:3100/loki/api/v1/push"
+alloy_mimir_url: "http://grafana.procal.internal:9009/api/v1/push"

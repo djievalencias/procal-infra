@@ -1,0 +1,46 @@
+# ── Terraform ──────────────────────────────────────────────────────────────
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# Commit the provider lock (.terraform.lock.hcl) — it is NOT ignored.
+# Local-only / secret var files (terraform.tfvars itself is committed — it holds
+# no secrets; real secrets come from Secrets Manager at runtime):
+*.auto.tfvars
+*.auto.tfvars.json
+secrets.tfvars
+secrets.tfvars.json
+
+# ── Packer ───────────────────────────────────────────────────────────────────
+packer_cache/
+manifest*.json
+*.box
+
+# ── Ansible ──────────────────────────────────────────────────────────────────
+*.retry
+.vault_pass
+ansible/inventory/*.cache
+
+# ── Pipeline / runtime scratch ──────────────────────────────────────────────
+# OIDC token the pipeline writes for assume-role-with-web-identity
+web-identity-token
+*.zip
+
+# ── Python (checkov / ansible-lint envs) ────────────────────────────────────
+__pycache__/
+.venv/
+venv/
+
+# ── OS / editors / logs ─────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

@@ -1,0 +1,26 @@
+---
+# boots is a single static binary; runtime needs no Go toolchain, only a place
+# to drop the binary. The toolchain install is opt-in via go_install_toolchain.
+- name: Download the Go toolchain (amd64)
+  ansible.builtin.get_url:
+    url: "https://go.dev/dl/go{{ go_version }}.linux-{{ go_arch }}.tar.gz"
+    dest: "/tmp/go{{ go_version }}.tar.gz"
+    mode: "0644"
+  when: go_install_toolchain | bool
+
+- name: Unpack the Go toolchain to /usr/local
+  ansible.builtin.unarchive:
+    src: "/tmp/go{{ go_version }}.tar.gz"
+    dest: /usr/local
+    remote_src: true
+    owner: root
+    group: root
+  when: go_install_toolchain | bool
+
+- name: Ensure the boots binary drop location exists
+  ansible.builtin.file:
+    path: "/opt/{{ common_service_user }}/releases"
+    state: directory
+    owner: "{{ common_service_user }}"
+    group: "{{ common_service_group }}"
+    mode: "0755"

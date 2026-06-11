@@ -1,0 +1,18 @@
+terraform {
+  required_version = ">= 1.10"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+
+  backend "s3" {
+    # bucket = "group5-procal-tfstate-<acct>"  (set via -backend-config after bootstrap)
+    key          = "procal/prod/terraform.tfstate"
+    region       = "ap-southeast-3"
+    encrypt      = true
+    use_lockfile = true # S3-native locking; NO DynamoDB
+  }
+}

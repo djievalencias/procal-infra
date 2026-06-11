@@ -1,0 +1,10 @@
+---
+# dora image: base + Alloy + Python runtime + dora systemd unit. No app code.
+# Run by packer/dora.pkr.hcl against the transient build instance.
+- name: Configure the dora image
+  hosts: all
+  become: true
+  roles:
+    - common
+    - python-runtime
+    - dora

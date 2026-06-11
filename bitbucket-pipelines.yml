@@ -1,0 +1,285 @@
+# procal-infra — Infrastructure-as-Code pipeline (Terraform + Ansible + Packer).
+#
+# This is NOT the per-service app pipeline (test -> build -> S3 -> SSM). This
+# repo OWNS the cloud estate, so it follows the IaC delivery pattern:
+#
+#     validate  ->  plan  ->  (manual approve)  ->  apply
+#
+# and applies stacks in dependency order:  shared  ->  dev  ->  prod.
+#
+# Key conventions (mirrored from the app repos in procal-services):
+#   * Reusable steps live under `definitions:` as YAML anchors (&name / *name).
+#   * Path filtering uses `condition: changesets: includePaths`, so a change to
+#     envs/prod/** doesn't needlessly re-plan the dev root, etc.
+#   * Every AWS-touching step authenticates with OIDC (`oidc: true`) — there are
+#     ZERO long-lived AWS keys in Bitbucket. Two roles, least-privilege:
+#       - procal-infra-plan  (read-only)  -> validate + plan
+#       - procal-infra-apply (read/write) -> apply
+#   * Region is ap-southeast-3 (Jakarta) everywhere.
+#
+# Branch model:
+#   feature/*  &  pull-requests  ->  validate + plan ONLY (never apply)
+#   main                         ->  validate -> plan -> apply shared -> apply
+#                                     dev -> (manual) apply prod
+#
+# Plus two manual `custom:` pipelines:
+#   custom: bootstrap   -> one-time: create the S3 state bucket (local state)
+#   custom: bake-amis   -> Packer build per service, publish AMI ids to SSM
+
+image: hashicorp/terraform:1.10
+
+definitions:
+  # ── shared config ─────────────────────────────────────────────────────────
+  # OIDC role ARNs come from repo/deployment variables (set once in Bitbucket):
+  #   $PLAN_ROLE_ARN   -> arn:aws:iam::<acct>:role/procal-infra-plan
+  #   $APPLY_ROLE_ARN  -> arn:aws:iam::<acct>:role/procal-infra-apply
+  # AWS_REGION is fixed to the estate's region.
+
+  caches:
+    # Speeds up repeat runs by caching provider plugins per-root.
+    tf-plugins: ~/.terraform.d/plugin-cache
+
+  steps:
+    # ── VALIDATE ───────────────────────────────────────────────────────────
+    # No cloud access needed: fmt + `init -backend=false` + validate per root,
+    # then the IaC security / lint gates. Runs on every branch and PR.
+    - step: &validate
+        name: Validate (fmt, validate, tflint, tfsec, ansible-lint, packer)
+        image: hashicorp/terraform:1.10
+        script:
+          # Tooling not in the base terraform image. Alpine-based, so apk.
+          - apk add --no-cache python3 py3-pip curl unzip bash git
+          - pip install --break-system-packages checkov ansible-lint
+          # tflint
+          - curl -sSL https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash
+          # tfsec
+          - curl -sSL https://raw.githubusercontent.com/aquasecurity/tfsec/master/scripts/install_linux.sh | bash
+          # packer
+          - curl -sSLo packer.zip https://releases.hashicorp.com/packer/1.11.2/packer_1.11.2_linux_amd64.zip
+          - unzip -o packer.zip -d /usr/local/bin && rm packer.zip
+          # 1) formatting across the whole repo (fast, catches drift early)
+          - terraform fmt -check -recursive
+          # 2) per-root init (NO backend — offline) + validate
+          - |
+            for root in bootstrap shared envs/dev envs/prod; do
+              echo "== terraform validate: terraform/$root =="
+              terraform -chdir="terraform/$root" init -backend=false -input=false
+              terraform -chdir="terraform/$root" validate
+            done
+          # 3) lint + security scans
+          - tflint --chdir terraform --recursive
+          - tfsec terraform
+          - checkov -d terraform --quiet --compact
+          - ansible-lint ansible/
+          # 4) packer templates parse/validate
+          - |
+            for tpl in packer/*.pkr.hcl; do
+              echo "== packer validate: $tpl =="
+              packer init "$tpl"
+              packer validate "$tpl"
+            done
+
+    # ── PLAN (read-only OIDC role) ───────────────────────────────────────────
+    # Real S3 backend `init` + `plan -out=tfplan`, the binary plan saved as a
+    # Bitbucket artifact so the matching apply step consumes the EXACT plan that
+    # was reviewed (no plan/apply drift). One step per root we ever apply.
+    - step: &plan-shared
+        name: Plan shared
+        oidc: true
+        caches: [tf-plugins]
+        condition:
+          changesets:
+            includePaths:
+              - "terraform/modules/**"
+              - "terraform/shared/**"
+        script:
+          - export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
+          - export AWS_REGION=ap-southeast-3
+          - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
+          - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+          - export AWS_ROLE_ARN="$PLAN_ROLE_ARN"
+          # AWS provider picks up AWS_ROLE_ARN + AWS_WEB_IDENTITY_TOKEN_FILE.
+          - terraform -chdir=terraform/shared init -input=false
+          - terraform -chdir=terraform/shared plan -input=false -lock-timeout=120s -out=tfplan
+        artifacts:
+          - terraform/shared/tfplan
+
+    - step: &plan-dev
+        name: Plan dev
+        oidc: true
+        caches: [tf-plugins]
+        condition:
+          changesets:
+            includePaths:
+              - "terraform/modules/**"
+              - "terraform/shared/**"
+              - "terraform/envs/dev/**"
+        script:
+          - export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
+          - export AWS_REGION=ap-southeast-3
+          - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
+          - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+          - export AWS_ROLE_ARN="$PLAN_ROLE_ARN"
+          - terraform -chdir=terraform/envs/dev init -input=false
+          - terraform -chdir=terraform/envs/dev plan -input=false -lock-timeout=120s -out=tfplan
+        artifacts:
+          - terraform/envs/dev/tfplan
+
+    - step: &plan-prod
+        name: Plan prod
+        oidc: true
+        caches: [tf-plugins]
+        condition:
+          changesets:
+            includePaths:
+              - "terraform/modules/**"
+              - "terraform/shared/**"
+              - "terraform/envs/prod/**"
+        script:
+          - export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
+          - export AWS_REGION=ap-southeast-3
+          - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
+          - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+          - export AWS_ROLE_ARN="$PLAN_ROLE_ARN"
+          - terraform -chdir=terraform/envs/prod init -input=false
+          - terraform -chdir=terraform/envs/prod plan -input=false -lock-timeout=120s -out=tfplan
+        artifacts:
+          - terraform/envs/prod/tfplan
+
+    # ── APPLY (read/write OIDC role) ─────────────────────────────────────────
+    # Consumes the saved tfplan artifact and applies it verbatim. `init` again
+    # because the apply step is a fresh container (the plugin cache + backend
+    # config are re-resolved); apply then runs the binary plan with no new diff.
+    - step: &apply-shared
+        name: Apply shared
+        oidc: true
+        caches: [tf-plugins]
+        script:
+          - export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
+          - export AWS_REGION=ap-southeast-3
+          - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
+          - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+          - export AWS_ROLE_ARN="$APPLY_ROLE_ARN"
+          - terraform -chdir=terraform/shared init -input=false
+          - terraform -chdir=terraform/shared apply -input=false -lock-timeout=120s -auto-approve tfplan
+
+    - step: &apply-dev
+        name: Apply dev
+        oidc: true
+        caches: [tf-plugins]
+        deployment: dev
+        script:
+          - export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
+          - export AWS_REGION=ap-southeast-3
+          - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
+          - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+          - export AWS_ROLE_ARN="$APPLY_ROLE_ARN"
+          - terraform -chdir=terraform/envs/dev init -input=false
+          - terraform -chdir=terraform/envs/dev apply -input=false -lock-timeout=120s -auto-approve tfplan
+
+    - step: &apply-prod
+        name: Apply prod (manual gate)
+        oidc: true
+        caches: [tf-plugins]
+        trigger: manual            # <-- the production approval gate: a human clicks.
+        deployment: production     # tie to the Bitbucket `production` environment.
+        script:
+          - export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
+          - export AWS_REGION=ap-southeast-3
+          - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
+          - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+          - export AWS_ROLE_ARN="$APPLY_ROLE_ARN"
+          - terraform -chdir=terraform/envs/prod init -input=false
+          - terraform -chdir=terraform/envs/prod apply -input=false -lock-timeout=120s -auto-approve tfplan
+
+pipelines:
+  # ── Pull requests: fast feedback, no cloud writes ──────────────────────────
+  # Validate (offline) then plan against both roots' state with the READ-ONLY
+  # role, so reviewers see the diff in the PR. Never applies.
+  pull-requests:
+    "**":
+      - step: *validate
+      - parallel:
+          - step: *plan-shared
+          - step: *plan-dev
+          - step: *plan-prod
+
+  # ── Branch pipelines ───────────────────────────────────────────────────────
+  branches:
+    # feature/* — same as PRs: validate + plan only, no apply.
+    "feature/*":
+      - step: *validate
+      - parallel:
+          - step: *plan-shared
+          - step: *plan-dev
+          - step: *plan-prod
+
+    # main — full delivery: validate -> plan all -> apply shared -> apply dev ->
+    # (manual) apply prod. Plans run in parallel; applies are SEQUENTIAL to
+    # honour the shared -> dev -> prod dependency order.
+    main:
+      - step: *validate
+      - parallel:
+          - step: *plan-shared
+          - step: *plan-dev
+          - step: *plan-prod
+      - step: *apply-shared
+      - step: *apply-dev
+      - step: *apply-prod      # trigger: manual + deployment: production
+
+  # ── Manual operational pipelines ───────────────────────────────────────────
+  custom:
+    # One-time, run by a human on a clean account BEFORE anything else. Creates
+    # just the Terraform state bucket using LOCAL state (chicken-and-egg: the
+    # S3 backend can't exist until this runs). Uses the apply role via OIDC.
+    bootstrap:
+      - step:
+          name: Bootstrap state bucket (local state, one-time)
+          oidc: true
+          script:
+            - export AWS_REGION=ap-southeast-3
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+            - export AWS_ROLE_ARN="$APPLY_ROLE_ARN"
+            # bootstrap/ uses LOCAL state on purpose — it creates the bucket
+            # that every other root's S3 backend will use.
+            - terraform -chdir=terraform/bootstrap init -input=false
+            - terraform -chdir=terraform/bootstrap apply -input=false -auto-approve
+
+    # Bake golden AMIs (x86_64) per service with Packer, then publish
+    # each resulting AMI id to SSM Parameter Store. The asg-service module reads
+    # /group5-procal/<env>/ami/<service> so a Terraform plan picks up the new image.
+    bake-amis:
+      - step:
+          name: Packer build + publish AMI ids to SSM
+          image: hashicorp/packer:1.11
+          oidc: true
+          script:
+            - apk add --no-cache aws-cli jq bash
+            - export AWS_REGION=ap-southeast-3
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+            - export AWS_ROLE_ARN="$APPLY_ROLE_ARN"
+            # Default target env for baked images (override with a Bitbucket var).
+            - export TARGET_ENV="${TARGET_ENV:-dev}"
+            - |
+              for svc in maps dora backpack-api tico; do
+                tpl="packer/${svc}.pkr.hcl"
+                echo "== packer build: $tpl =="
+                packer init "$tpl"
+                packer validate "$tpl"
+                # -machine-readable manifest -> reliable AMI id extraction.
+                packer build -color=false \
+                  -var "region=ap-southeast-3" \
+                  -var "service=${svc}" \
+                  "$tpl"
+                # The manifest post-processor writes packer-manifest.json.
+                ami_id=$(jq -r '.builds[-1].artifact_id' "packer/manifest-${svc}.json" | cut -d: -f2)
+                echo "Publishing AMI $ami_id for $svc -> /group5-procal/${TARGET_ENV}/ami/${svc}"
+                aws ssm put-parameter \
+                  --region ap-southeast-3 \
+                  --name "/group5-procal/${TARGET_ENV}/ami/${svc}" \
+                  --type String \
+                  --value "$ami_id" \
+                  --overwrite
+              done

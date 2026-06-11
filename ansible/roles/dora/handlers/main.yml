@@ -1,0 +1,9 @@
+---
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Restart dora
+  ansible.builtin.systemd:
+    name: dora
+    state: restarted

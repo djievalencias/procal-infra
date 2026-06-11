@@ -1,0 +1,29 @@
+---
+# backpack — read API (FastAPI :8000, EC2 ASG) + event projector.
+# Per infrastructure-plan.md the projector runs as a Lambda in prod; this role
+# also lays down a projector systemd unit for the EC2/standalone path and local
+# bake validation. The bake enables backpack-api; the projector unit is
+# installed-but-not-enabled by default.
+common_service_user: "backpack"
+common_service_group: "backpack"
+
+backpack_port: 8000
+backpack_workers: 2
+backpack_app_dir: "/opt/backpack/current"
+backpack_venv: "/opt/backpack/shared/venv"
+
+backpack_api_exec: >-
+  {{ backpack_venv }}/bin/gunicorn app.main:app
+  --worker-class uvicorn.workers.UvicornWorker
+  --workers {{ backpack_workers }}
+  --bind 0.0.0.0:{{ backpack_port }}
+
+# The projector drains backpack-events (SNS->SQS fan-out) and writes RDS.
+backpack_projector_exec: "{{ backpack_venv }}/bin/python -m app.projector"
+backpack_projector_enabled: false
+
+# Connective env placeholders (rendered from SSM at deploy time).
+backpack_app_env: "dev"
+backpack_database_url: "postgresql://backpack:CHANGE_ME@db.procal.internal:5432/backpack"
+backpack_sqs_queue_url: "https://sqs.ap-southeast-3.amazonaws.com/000000000000/backpack-events"
+backpack_sns_topic_arn: "arn:aws:sns:ap-southeast-3:000000000000:procal-domain-events"

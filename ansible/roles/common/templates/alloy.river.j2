@@ -1,0 +1,48 @@
+// {{ ansible_managed }}
+// Grafana Alloy config: journald -> Loki, node metrics -> Mimir on the ops host.
+
+// ---- Logs: journald -> Loki -----------------------------------------------
+loki.source.journal "journald" {
+  forward_to    = [loki.write.ops.receiver]
+  max_age       = "12h"
+  relabel_rules = loki.relabel.journal.rules
+  labels        = {
+    job     = "journald",
+    service = "{{ common_service_user }}",
+    host    = sys.env("HOSTNAME"),
+  }
+}
+
+loki.relabel "journal" {
+  forward_to = []
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+}
+
+loki.write "ops" {
+  endpoint {
+    url = "{{ alloy_loki_url }}"
+  }
+}
+
+// ---- Metrics: node exporter -> Mimir ---------------------------------------
+prometheus.exporter.unix "node" {
+  include_exporter_metrics = false
+}
+
+prometheus.scrape "node" {
+  targets    = prometheus.exporter.unix.node.targets
+  forward_to = [prometheus.remote_write.ops.receiver]
+  scrape_interval = "30s"
+}
+
+prometheus.remote_write "ops" {
+  endpoint {
+    url = "{{ alloy_mimir_url }}"
+  }
+  external_labels = {
+    service = "{{ common_service_user }}",
+  }
+}

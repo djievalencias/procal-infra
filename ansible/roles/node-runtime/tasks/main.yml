@@ -1,0 +1,19 @@
+---
+- name: Add the NodeSource yum repository
+  ansible.builtin.command:
+    cmd: "bash -c 'curl -fsSL {{ node_nodesource_repo }} | bash -'"
+    creates: /etc/yum.repos.d/nodesource-nodejs.repo
+
+- name: Install Node.js (x64)
+  ansible.builtin.dnf:
+    name: nodejs
+    state: present
+
+- name: Record the installed Node.js version
+  ansible.builtin.command: node --version
+  register: node_version_out
+  changed_when: false
+
+- name: Show the installed Node.js version
+  ansible.builtin.debug:
+    msg: "Node.js {{ node_version_out.stdout }} installed"
