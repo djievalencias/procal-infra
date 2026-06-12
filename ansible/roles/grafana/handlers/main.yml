@@ -1,0 +1,5 @@
+---
+# Only daemon-reload at bake; services start on first boot of the real instance.
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true

@@ -1,0 +1,143 @@
+---
+# --- Grafana (yum package) --------------------------------------------------
+- name: Add the Grafana yum repository
+  ansible.builtin.yum_repository:
+    name: grafana
+    description: Grafana OSS
+    baseurl: https://rpm.grafana.com
+    gpgcheck: true
+    gpgkey: https://rpm.grafana.com/gpg.key
+    enabled: true
+
+- name: Install Grafana
+  ansible.builtin.dnf:
+    name: grafana
+    state: present
+
+- name: Provision the Grafana datasources (Mimir / Loki / Tempo)
+  ansible.builtin.template:
+    src: grafana-datasources.yaml.j2
+    dest: /etc/grafana/provisioning/datasources/procal.yaml
+    owner: root
+    group: grafana
+    mode: "0640"
+
+- name: Enable Grafana at boot
+  ansible.builtin.systemd:
+    name: grafana-server
+    enabled: true
+
+# Grafana admin password: fetched from Secrets Manager at boot via
+# reset-admin-password (works post-init), guarded so it only resets on change.
+- name: Install the Grafana admin secret-fetch script
+  ansible.builtin.template:
+    src: fetch-grafana-admin.sh.j2
+    dest: /usr/local/bin/fetch-grafana-admin.sh
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Install the Grafana admin secret-fetch oneshot + timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - grafana-admin-secret.service
+    - grafana-admin-secret.timer
+  notify: Reload systemd
+
+- name: Enable the Grafana admin secret-fetch timer
+  ansible.builtin.systemd:
+    name: grafana-admin-secret.timer
+    enabled: true
+
+# --- LGTM backends (Loki / Mimir / Tempo single-binary -> S3) ---------------
+- name: Create the LGTM data + config directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ common_service_user }}"
+    group: "{{ common_service_group }}"
+    mode: "0755"
+  loop:
+    - /etc/loki
+    - /etc/mimir
+    - /etc/tempo
+    - /var/lib/loki
+    - /var/lib/mimir
+    - /var/lib/tempo
+
+- name: Download + install Loki
+  ansible.builtin.unarchive:
+    src: "{{ loki_url }}"
+    dest: /usr/local/bin
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+    extra_opts: []
+
+- name: Normalise the Loki binary name
+  ansible.builtin.copy:
+    src: /usr/local/bin/loki-linux-amd64
+    dest: /usr/local/bin/loki
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download + install Mimir (single binary)
+  ansible.builtin.get_url:
+    url: "{{ mimir_url }}"
+    dest: /usr/local/bin/mimir
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download + install Tempo
+  ansible.builtin.unarchive:
+    src: "{{ tempo_url }}"
+    dest: /usr/local/bin
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+    include:
+      - tempo
+
+- name: Render the LGTM configs
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: "{{ common_service_user }}"
+    group: "{{ common_service_group }}"
+    mode: "0644"
+  loop:
+    - { src: loki.yaml.j2, dest: /etc/loki/config.yaml }
+    - { src: mimir.yaml.j2, dest: /etc/mimir/config.yaml }
+    - { src: tempo.yaml.j2, dest: /etc/tempo/config.yaml }
+
+- name: Install the LGTM systemd units
+  ansible.builtin.template:
+    src: "{{ item }}.service.j2"
+    dest: "/etc/systemd/system/{{ item }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - loki
+    - mimir
+    - tempo
+  notify: Reload systemd
+
+- name: Enable the LGTM services at boot
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+  loop:
+    - loki
+    - mimir
+    - tempo

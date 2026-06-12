@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Loki (logs -> S3)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ common_service_user }}
+Group={{ common_service_group }}
+ExecStart=/usr/local/bin/loki -config.file=/etc/loki/config.yaml
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

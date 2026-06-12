@@ -1,0 +1,22 @@
+---
+# grafana — the observability "obs" box: Grafana + Loki + Mimir + Tempo, all
+# native single-binary + systemd, writing to the group5-procal-observability S3
+# bucket. Alloy agents on every box ship logs/metrics here.
+# LGTM binaries run as `obs`; the grafana RPM brings its own `grafana` user.
+common_service_user: "obs"
+common_service_group: "obs"
+
+obs_bucket: "group5-procal-observability"
+obs_region: "ap-southeast-3"
+
+# Component versions (bump as needed; downloads are GitHub release assets).
+loki_version: "3.3.2"
+mimir_version: "2.14.2"
+tempo_version: "2.7.1"
+
+loki_url: "https://github.com/grafana/loki/releases/download/v{{ loki_version }}/loki-linux-amd64.zip"
+mimir_url: "https://github.com/grafana/mimir/releases/download/mimir-{{ mimir_version }}/mimir-linux-amd64"
+tempo_url: "https://github.com/grafana/tempo/releases/download/v{{ tempo_version }}/tempo_{{ tempo_version }}_linux_amd64.tar.gz"
+
+# Grafana admin password is fetched from this secret at boot (reset-admin-password).
+grafana_admin_secret_name: "group5-procal-grafana-sm"

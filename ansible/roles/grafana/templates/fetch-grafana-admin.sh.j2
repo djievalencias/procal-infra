@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# Reset the Grafana admin password from Secrets Manager. Idempotent: only resets
+# when the secret value changes (hash-guarded), so the timer can run repeatedly.
+# Secret may be a raw password or JSON {"admin_password": "..."}.
+set -euo pipefail
+
+SECRET_ID="{{ grafana_admin_secret_name }}"
+REGION="{{ obs_region }}"
+STATE="/var/lib/grafana/.admin-pw.sha256"
+
+raw="$(aws secretsmanager get-secret-value --region "$REGION" --secret-id "$SECRET_ID" \
+  --query SecretString --output text 2>/dev/null || true)"
+if [ -z "$raw" ] || [ "$raw" = "None" ]; then
+  echo "grafana admin secret not populated yet"
+  exit 0
+fi
+
+pw="$raw"
+case "$raw" in
+  \{*) pw="$(echo "$raw" | jq -r '.admin_password // empty')" ;;
+esac
+[ -z "$pw" ] && { echo "no admin password in secret"; exit 0; }
+
+newhash="$(printf '%s' "$pw" | sha256sum | awk '{print $1}')"
+if [ -f "$STATE" ] && [ "$(cat "$STATE")" = "$newhash" ]; then
+  exit 0
+fi
+
+grafana-cli --homepath /usr/share/grafana admin reset-admin-password "$pw"
+echo "$newhash" > "$STATE"
+echo "grafana admin password reset from secret"

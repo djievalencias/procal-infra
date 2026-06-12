@@ -27,7 +27,8 @@ alloy_user: "alloy"
 alloy_config_dir: "/etc/alloy"
 alloy_data_dir: "/var/lib/alloy"
 
-# Ops-host LGTM endpoints (resolved via the private hosted zone).
+# Ops-host LGTM endpoints (resolved via the private hosted zone). The obs box is
+# grafana.private.devopsinstitute.id (procal.internal was never a real zone).
 # Rendered into alloy.river by templates/alloy.river.j2.
-alloy_loki_url: "http://grafana.procal.internal:3100/loki/api/v1/push"
-alloy_mimir_url: "http://grafana.procal.internal:9009/api/v1/push"
+alloy_loki_url: "http://grafana.private.devopsinstitute.id:3100/loki/api/v1/push"
+alloy_mimir_url: "http://grafana.private.devopsinstitute.id:9009/api/v1/push"

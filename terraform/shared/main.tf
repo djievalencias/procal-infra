@@ -222,21 +222,97 @@ resource "aws_vpc_security_group_egress_rule" "ops_all" {
 # Ops-tier ASGs via the reusable service-asg module (min/max 1 for self-heal).
 # AMIs resolve from /procal/shared/ami/<service>.
 # ---------------------------------------------------------------------------
-module "grafana" {
-  source = "../modules/service-asg"
+# ---------------------------------------------------------------------------
+# Grafana + LGTM "obs" box — single instance running Grafana + Loki + Mimir +
+# Tempo (native, systemd), writing to the group5-procal-observability bucket.
+# Reached at grafana.private.devopsinstitute.id; the Alloy agents on every box
+# ship logs/metrics here. AMI baked by packer/grafana.pkr.hcl.
+# ---------------------------------------------------------------------------
+resource "aws_iam_policy" "observability_rw" {
+  name        = "group5-procal-observability-rw-policy"
+  description = "Read/write the observability bucket (Loki/Mimir/Tempo object storage)."
+  tags        = merge(local.tags, { Name = "group5-procal-observability-rw-policy" })
 
-  env                 = "shared"
-  service             = "grafana"
-  vpc_id              = module.network.vpc_id
-  vpc_zone_identifier = module.network.prod_private_subnet_ids
-  security_group_ids  = [aws_security_group.ops.id]
-  instance_type       = var.ops_instance_type
-  min_size            = 1
-  max_size            = 1
-  desired_capacity    = 1
-  container_port      = 3000
-  health_check_path   = "/api/health"
-  tags                = local.tags
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket", "s3:GetBucketLocation"]
+        Resource = aws_s3_bucket.observability.arn
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Resource = "${aws_s3_bucket.observability.arn}/*"
+      }
+    ]
+  })
+}
+
+resource "aws_secretsmanager_secret" "grafana" {
+  name = "group5-procal-grafana-sm"
+  tags = merge(local.tags, { Name = "group5-procal-grafana-sm", Environment = "shared" })
+}
+
+resource "aws_iam_policy" "grafana_secret" {
+  name        = "group5-procal-grafana-secret-policy"
+  description = "Read the Grafana admin-password secret."
+  tags        = merge(local.tags, { Name = "group5-procal-grafana-secret-policy" })
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = "${aws_secretsmanager_secret.grafana.arn}*"
+      }
+    ]
+  })
+}
+
+module "grafana_iam" {
+  source  = "../modules/instance-iam"
+  env     = "shared"
+  service = "grafana"
+  policy_arns = [
+    aws_iam_policy.ssm_access.arn,
+    aws_iam_policy.observability_rw.arn,
+    aws_iam_policy.grafana_secret.arn,
+  ]
+  tags = local.tags
+}
+
+data "aws_ssm_parameter" "grafana_ami" {
+  name = "/group5-procal/shared/ami/grafana"
+}
+
+resource "aws_instance" "grafana" {
+  ami                    = data.aws_ssm_parameter.grafana_ami.value
+  instance_type          = var.ops_instance_type
+  subnet_id              = element(module.network.prod_private_subnet_ids, 0)
+  vpc_security_group_ids = [aws_security_group.ops.id]
+  iam_instance_profile   = module.grafana_iam.instance_profile_name
+
+  metadata_options {
+    http_tokens   = "required"
+    http_endpoint = "enabled"
+  }
+
+  tags = merge(local.tags, {
+    Name    = "group5-procal-grafana"
+    service = "grafana"
+    env     = "shared"
+  })
+}
+
+resource "aws_route53_record" "grafana" {
+  zone_id = data.aws_route53_zone.private.zone_id
+  name    = "grafana.private.devopsinstitute.id"
+  type    = "A"
+  ttl     = 60
+  records = [aws_instance.grafana.private_ip]
 }
 
 # ---------------------------------------------------------------------------

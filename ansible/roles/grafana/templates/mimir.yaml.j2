@@ -1,0 +1,32 @@
+# {{ ansible_managed }}
+target: all
+multitenancy_enabled: false
+
+server:
+  http_listen_port: 9009
+  grpc_listen_port: 9095
+
+common:
+  storage:
+    backend: s3
+    s3:
+      bucket_name: {{ obs_bucket }}
+      region: {{ obs_region }}
+      endpoint: s3.{{ obs_region }}.amazonaws.com
+
+blocks_storage:
+  storage_prefix: blocks
+  tsdb:
+    dir: /var/lib/mimir/tsdb
+  bucket_store:
+    sync_dir: /var/lib/mimir/tsdb-sync
+
+ruler_storage:
+  storage_prefix: ruler
+
+alertmanager_storage:
+  storage_prefix: alertmanager
+
+ingester:
+  ring:
+    replication_factor: 1

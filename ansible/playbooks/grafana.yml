@@ -1,0 +1,10 @@
+---
+# grafana ("obs") image: base + Alloy + Grafana + Loki + Mimir + Tempo. The
+# LGTM backends write to the group5-procal-observability S3 bucket (via the
+# instance profile). Services start on first boot of the real instance.
+- name: Configure the grafana + LGTM image
+  hosts: all
+  become: true
+  roles:
+    - common
+    - grafana
