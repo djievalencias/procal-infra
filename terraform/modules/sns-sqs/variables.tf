@@ -1,5 +1,5 @@
 variable "env" {
-  description = "Environment name (dev | prod)."
+  description = "Environment name (staging | prod)."
   type        = string
 }
 

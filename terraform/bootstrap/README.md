@@ -5,7 +5,7 @@ S3 backend (`backend "s3"` with `use_lockfile = true`), but that bucket must
 exist *before* Terraform can initialize against it.
 
 This config has **no backend block** — it uses **local state** — and creates
-exactly one thing: the state bucket `procal-tfstate-<account-id>`, with:
+exactly one thing: the state bucket `group5-procal-bucket`, with:
 
 - versioning **on** (state history / recovery),
 - SSE (`aws:kms`) at rest,
@@ -20,7 +20,7 @@ is deliberately **no DynamoDB lock table**.
 ```sh
 cd terraform/bootstrap
 terraform init      # local backend
-terraform apply     # creates procal-tfstate-<acct>
+terraform apply     # creates group5-procal-bucket
 terraform output state_bucket
 ```
 

@@ -29,6 +29,9 @@ resource "aws_launch_template" "this" {
   image_id      = local.resolved_ami_id
   instance_type = var.instance_type
 
+  # Only set a key pair when one is provided (null -> attribute omitted).
+  key_name = var.key_name
+
   dynamic "iam_instance_profile" {
     for_each = var.instance_profile_name == null ? [] : [var.instance_profile_name]
     content {

@@ -16,9 +16,9 @@ locals {
 }
 
 resource "aws_db_subnet_group" "this" {
-  name       = "${local.name}-subnets"
+  name       = "group5-procal-${var.env}-db-subnet-group"
   subnet_ids = var.subnet_ids
-  tags       = merge(local.tags, { Name = "${local.name}-subnets" })
+  tags       = merge(local.tags, { Name = "group5-procal-${var.env}-db-subnet-group" })
 }
 
 resource "aws_db_parameter_group" "this" {

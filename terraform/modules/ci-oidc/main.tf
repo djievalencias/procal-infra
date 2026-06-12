@@ -185,8 +185,8 @@ resource "aws_iam_role_policy" "apply_state_rw" {
 # Build artifacts bucket.
 # ---------------------------------------------------------------------------
 resource "aws_s3_bucket" "artifacts" {
-  bucket = "group5-procal-build-artifacts"
-  tags   = merge(local.tags, { Name = "group5-procal-build-artifacts" })
+  bucket = "group5-procal-artifacts"
+  tags   = merge(local.tags, { Name = "group5-procal-artifacts" })
 }
 
 resource "aws_s3_bucket_versioning" "artifacts" {

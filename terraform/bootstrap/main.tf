@@ -9,10 +9,9 @@
 # Thereafter the local terraform.tfstate here can be committed or
 # migrated into the bucket it just created.
 
-data "aws_caller_identity" "current" {}
-
 locals {
-  state_bucket = "group5-procal-tfstate-${data.aws_caller_identity.current.account_id}"
+  # Confluence-specified Terraform state bucket name.
+  state_bucket = "group5-procal-bucket"
 }
 
 resource "aws_s3_bucket" "tfstate" {

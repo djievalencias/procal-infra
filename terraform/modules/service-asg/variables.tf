@@ -1,5 +1,5 @@
 variable "env" {
-  description = "Environment name (dev | prod)."
+  description = "Environment name (staging | prod)."
   type        = string
 }
 
@@ -55,6 +55,12 @@ variable "desired_capacity" {
 
 variable "instance_profile_name" {
   description = "IAM instance profile name to attach (per-service least privilege)."
+  type        = string
+  default     = null
+}
+
+variable "key_name" {
+  description = "EC2 key pair name for SSH access. Null -> no key pair on the launch template."
   type        = string
   default     = null
 }

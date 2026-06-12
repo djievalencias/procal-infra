@@ -1,5 +1,5 @@
 variable "env" {
-  description = "Environment name (dev | prod)."
+  description = "Environment name (staging | prod)."
   type        = string
 }
 
@@ -14,7 +14,7 @@ variable "security_group_ids" {
 }
 
 variable "instance_class" {
-  description = "RDS instance class (e.g. db.t3.small dev, db.m5.large prod) — x86."
+  description = "RDS instance class (e.g. db.t3.small staging, db.m5.large prod) — x86."
   type        = string
   default     = "db.t3.small"
 }
@@ -46,7 +46,7 @@ variable "engine_version" {
 variable "master_username" {
   description = "Master DB username."
   type        = string
-  default     = "procal_admin"
+  default     = "procal"
 }
 
 variable "master_password" {
