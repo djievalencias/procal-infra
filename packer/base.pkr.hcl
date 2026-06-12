@@ -40,8 +40,8 @@ variable "ami_arch" {
 
 variable "env" {
   type        = string
-  default     = "dev"
-  description = "Target environment label baked into AMI tags (dev | prod)."
+  default     = "staging"
+  description = "Target environment label baked into AMI tags (staging | prod)."
 }
 
 variable "ssh_username" {

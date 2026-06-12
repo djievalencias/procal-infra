@@ -273,7 +273,7 @@ resource "aws_vpc_security_group_egress_rule" "staging_maps_all" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# --- STAGING: dora :8000 from maps + the VPN (diego/dev over VPN); SSH from VPN ---
+# --- STAGING: dora :8000 from maps + the VPN (diego/developer over VPN); SSH from VPN ---
 resource "aws_security_group" "staging_dora" {
   name        = "${local.name}-staging-dora-sg"
   description = "staging dora ingress from maps and the VPN."
@@ -294,7 +294,7 @@ resource "aws_vpc_security_group_ingress_rule" "staging_dora_from_vpn" {
   from_port         = 8000
   to_port           = 8000
   cidr_ipv4         = var.staging_vpn_cidr
-  description       = "dora :8000 from VPN (diego/dev testing)"
+  description       = "dora :8000 from VPN (diego/developer testing)"
 }
 resource "aws_vpc_security_group_ingress_rule" "staging_dora_ssh" {
   security_group_id = aws_security_group.staging_dora.id

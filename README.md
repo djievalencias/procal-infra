@@ -6,8 +6,8 @@ definitions (Packer), and all box configuration (Ansible). No app repo
 (`dora`, `maps`, `boots`, `procal-services`) contains Terraform or Ansible —
 an app repo only knows how to build itself and ask SSM to roll itself out.
 
-Region: **`ap-southeast-3`** (Jakarta). Environments: **`dev` + `prod` only**
-(no staging). One **shared VPC** spans both, 2 AZs, one shared NAT gateway.
+Region: **`ap-southeast-3`** (Jakarta). Environments: **`staging` + `prod` only**
+(no `dev`). One **shared VPC** spans both, 2 AZs, one shared NAT gateway.
 
 See `../procal-docs/deployment/infrastructure-plan.md` (the build spec) and
 `../procal-docs/deployment/cicd.md` (delivery + IaC ownership) for the *why*.
@@ -43,7 +43,7 @@ procal-infra/
 │   │   ├── sns-sqs/            #   topic + per-consumer queue + DLQ + redrive
 │   │   └── ci-oidc/            #   Bitbucket OIDC provider, procal-infra-plan / -apply roles
 │   └── envs/
-│       ├── dev/                # dev composition + tfvars (single-AZ RDS)
+│       ├── staging/            # staging composition + tfvars (single-AZ RDS)
 │       └── prod/               # prod composition + tfvars (Multi-AZ RDS, larger sizes)
 ├── packer/                     # one *.pkr.hcl per service stack (x86_64 golden AMIs)
 └── ansible/
@@ -56,7 +56,7 @@ Three Terraform **roots** carry remote state, applied in order:
 | Root | Backend state key | What it owns |
 |---|---|---|
 | `terraform/shared` | `procal/shared/terraform.tfstate` | VPC, NAT, DNS zones, SNS topic, OIDC provider + CI roles — the things both envs share |
-| `terraform/envs/dev` | `procal/dev/terraform.tfstate` | dev RDS (single-AZ), ASGs, ALBs, Lambdas, queues, secrets |
+| `terraform/envs/staging` | `procal/staging/terraform.tfstate` | staging RDS (single-AZ), ASGs, ALBs, Lambdas, queues, secrets |
 | `terraform/envs/prod` | `procal/prod/terraform.tfstate` | prod RDS (**Multi-AZ**), ASGs, ALBs, Lambdas, queues, secrets |
 
 `bootstrap/` is the exception: it uses **local state** because it creates the
@@ -67,7 +67,7 @@ All roots use the S3 backend with **S3-native locking** (no DynamoDB):
 ```hcl
 terraform {
   backend "s3" {
-    bucket       = "procal-tfstate-<acct>"
+    bucket       = "group5-procal-bucket"
     key          = "procal/<root>/terraform.tfstate"
     region       = "ap-southeast-3"
     encrypt      = true
@@ -85,7 +85,7 @@ The state bucket must exist before any S3-backed root can `init`. So, once,
 
 1. **Run `custom: bootstrap`** from the Bitbucket UI (Pipelines -> Run pipeline
    -> `bootstrap`). It applies `terraform/bootstrap/` with **local state** and
-   creates `procal-tfstate-<acct>` (versioned, encrypted, public-access-blocked,
+   creates `group5-procal-bucket` (versioned, encrypted, public-access-blocked,
    TLS-only policy). This is the only step that ever runs with local state.
 2. From then on every other root uses the S3 backend created in step 1.
 
@@ -97,17 +97,17 @@ The state bucket must exist before any S3-backed root can `init`. So, once,
 
 ---
 
-## Apply order: shared -> dev -> prod
+## Apply order: shared -> staging -> prod
 
 Dependencies flow downhill — the envs reference the shared VPC, DNS zones, SNS
 topic, and CI roles via remote-state outputs — so the pipeline applies them
 **sequentially** in that order:
 
 ```
-apply shared   ->   apply dev   ->   apply prod (manual gate)
+apply shared   ->   apply staging   ->   apply prod (manual gate)
 ```
 
-`shared` must land first (envs read its outputs); `dev` proves a change before
+`shared` must land first (envs read its outputs); `staging` proves a change before
 `prod`; `prod` is gated behind a manual click.
 
 ---
@@ -121,7 +121,7 @@ OIDC identity provider and **two** least-privilege roles, split by blast radius:
 | Role | Assumed by | Permissions |
 |---|---|---|
 | **`procal-infra-plan`** | every `validate` / `plan` step | **read-only**: `Describe*`/`Get*`/`List*` across the estate + read state bucket. Cannot mutate anything — safe to run on PRs and feature branches. |
-| **`procal-infra-apply`** | every `apply` step + `bootstrap` + `bake-amis` | **read/write**: create/update/delete the managed resources, write state, `ssm:PutParameter` under `/procal/*`, run Packer (`ec2:*Image*`, etc.). |
+| **`procal-infra-apply`** | every `apply` step + `bootstrap` + `bake-amis` | **read/write**: create/update/delete the managed resources, write state, `ssm:PutParameter` under `/group5-procal/*`, run Packer (`ec2:*Image*`, etc.). |
 
 Each step sets `oidc: true`, writes `$BITBUCKET_STEP_OIDC_TOKEN` to a token
 file, and points the AWS provider at the role via `AWS_ROLE_ARN` +
@@ -144,10 +144,10 @@ custom: bake-amis  (manual)
    │  packer init/validate/build  (per service: maps, dora)
    │  -> golden x86_64 AMI + packer manifest (manifest-<svc>.json)
    ▼
-aws ssm put-parameter  /procal/<env>/ami/<service>  =  ami-xxxxxxxx
+aws ssm put-parameter  /group5-procal/<env>/ami/<service>  =  ami-xxxxxxxx
    ▼
 terraform plan/apply  (service-asg module)
-   data "aws_ssm_parameter" "ami" { name = "/procal/${env}/ami/${service}" }
+   data "aws_ssm_parameter" "ami" { name = "/group5-procal/${env}/ami/${service}" }
    -> launch template image_id  -> ASG rolls instances onto the new AMI
 ```
 
@@ -162,9 +162,9 @@ app releases ride the SSM `send-command` path in each app repo, not an AMI bake.
 
 | Branch / event | Pipeline | Applies? |
 |---|---|---|
-| **pull-requests** (`**`) | validate -> plan (shared, dev, prod) | **no** — diff shown in PR only |
-| **`feature/*`** | validate -> plan (shared, dev, prod) | **no** |
-| **`main`** | validate -> plan all -> **apply shared -> apply dev -> (manual) apply prod** | yes |
+| **pull-requests** (`**`) | validate -> plan (shared, staging, prod) | **no** — diff shown in PR only |
+| **`feature/*`** | validate -> plan (shared, staging, prod) | **no** |
+| **`main`** | validate -> plan all -> **apply shared -> apply staging -> (manual) apply prod** | yes |
 
 - `validate` is offline (`terraform fmt -check -recursive`, per-root
   `init -backend=false && validate`, plus `tflint`, `tfsec`, `checkov`,
@@ -183,7 +183,7 @@ app releases ride the SSM `send-command` path in each app repo, not an AMI bake.
 | Pipeline | When | What |
 |---|---|---|
 | `custom: bootstrap` | once, clean account | create the S3 state bucket (local state) |
-| `custom: bake-amis` | when runtime/agent/unit files change | Packer build per service -> publish AMI ids to `/procal/<env>/ami/<service>` in SSM |
+| `custom: bake-amis` | when runtime/agent/unit files change | Packer build per service -> publish AMI ids to `/group5-procal/<env>/ami/<service>` in SSM |
 
 ---
 
@@ -193,9 +193,9 @@ The pipeline runs all gates in CI. Locally you can mirror them per root:
 
 ```sh
 terraform fmt -recursive
-terraform -chdir=terraform/shared   init   # real S3 backend
-terraform -chdir=terraform/shared   plan
-terraform -chdir=terraform/envs/dev plan
+terraform -chdir=terraform/shared       init   # real S3 backend
+terraform -chdir=terraform/shared       plan
+terraform -chdir=terraform/envs/staging plan
 ```
 
 Run `bootstrap/` only when standing up a brand-new account.

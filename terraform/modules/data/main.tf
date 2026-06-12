@@ -3,7 +3,7 @@
 # NOTE: Terraform creates only the instance. The per-service logical databases
 # and roles (dora, sonarqube) are created by a POST-APPLY SQL /
 # bootstrap step (run against the instance once it is up) — not by Terraform.
-# Multi-AZ is prod-only (var.multi_az); single-AZ in dev.
+# Multi-AZ is prod-only (var.multi_az); single-AZ in staging.
 
 locals {
   name = "group5-procal-${var.env}-rds"

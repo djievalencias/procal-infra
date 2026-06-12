@@ -5,12 +5,12 @@
 #
 #     validate  ->  plan  ->  (manual approve)  ->  apply
 #
-# and applies stacks in dependency order:  shared  ->  dev  ->  prod.
+# and applies stacks in dependency order:  shared  ->  staging  ->  prod.
 #
 # Key conventions (mirrored from the app repos in procal-services):
 #   * Reusable steps live under `definitions:` as YAML anchors (&name / *name).
 #   * Path filtering uses `condition: changesets: includePaths`, so a change to
-#     envs/prod/** doesn't needlessly re-plan the dev root, etc.
+#     envs/prod/** doesn't needlessly re-plan the staging root, etc.
 #   * Every AWS-touching step authenticates with OIDC (`oidc: true`) — there are
 #     ZERO long-lived AWS keys in Bitbucket. Two roles, least-privilege:
 #       - procal-infra-plan  (read-only)  -> validate + plan
@@ -20,7 +20,7 @@
 # Branch model:
 #   feature/*  &  pull-requests  ->  validate + plan ONLY (never apply)
 #   main                         ->  validate -> plan -> apply shared -> apply
-#                                     dev -> (manual) apply prod
+#                                     staging -> (manual) apply prod
 #
 # Plus two manual `custom:` pipelines:
 #   custom: bootstrap   -> one-time: create the S3 state bucket (local state)
@@ -61,7 +61,7 @@ definitions:
           - terraform fmt -check -recursive
           # 2) per-root init (NO backend — offline) + validate
           - |
-            for root in bootstrap shared envs/dev envs/prod; do
+            for root in bootstrap shared envs/staging envs/prod; do
               echo "== terraform validate: terraform/$root =="
               terraform -chdir="terraform/$root" init -backend=false -input=false
               terraform -chdir="terraform/$root" validate
@@ -104,8 +104,8 @@ definitions:
         artifacts:
           - terraform/shared/tfplan
 
-    - step: &plan-dev
-        name: Plan dev
+    - step: &plan-staging
+        name: Plan staging
         oidc: true
         caches: [tf-plugins]
         condition:
@@ -113,17 +113,17 @@ definitions:
             includePaths:
               - "terraform/modules/**"
               - "terraform/shared/**"
-              - "terraform/envs/dev/**"
+              - "terraform/envs/staging/**"
         script:
           - export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
           - export AWS_REGION=ap-southeast-3
           - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
           - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
           - export AWS_ROLE_ARN="$PLAN_ROLE_ARN"
-          - terraform -chdir=terraform/envs/dev init -input=false
-          - terraform -chdir=terraform/envs/dev plan -input=false -lock-timeout=120s -out=tfplan
+          - terraform -chdir=terraform/envs/staging init -input=false
+          - terraform -chdir=terraform/envs/staging plan -input=false -lock-timeout=120s -out=tfplan
         artifacts:
-          - terraform/envs/dev/tfplan
+          - terraform/envs/staging/tfplan
 
     - step: &plan-prod
         name: Plan prod
@@ -163,19 +163,19 @@ definitions:
           - terraform -chdir=terraform/shared init -input=false
           - terraform -chdir=terraform/shared apply -input=false -lock-timeout=120s -auto-approve tfplan
 
-    - step: &apply-dev
-        name: Apply dev
+    - step: &apply-staging
+        name: Apply staging
         oidc: true
         caches: [tf-plugins]
-        deployment: dev
+        deployment: staging
         script:
           - export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
           - export AWS_REGION=ap-southeast-3
           - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
           - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
           - export AWS_ROLE_ARN="$APPLY_ROLE_ARN"
-          - terraform -chdir=terraform/envs/dev init -input=false
-          - terraform -chdir=terraform/envs/dev apply -input=false -lock-timeout=120s -auto-approve tfplan
+          - terraform -chdir=terraform/envs/staging init -input=false
+          - terraform -chdir=terraform/envs/staging apply -input=false -lock-timeout=120s -auto-approve tfplan
 
     - step: &apply-prod
         name: Apply prod (manual gate)
@@ -201,7 +201,7 @@ pipelines:
       - step: *validate
       - parallel:
           - step: *plan-shared
-          - step: *plan-dev
+          - step: *plan-staging
           - step: *plan-prod
 
   # ── Branch pipelines ───────────────────────────────────────────────────────
@@ -211,20 +211,20 @@ pipelines:
       - step: *validate
       - parallel:
           - step: *plan-shared
-          - step: *plan-dev
+          - step: *plan-staging
           - step: *plan-prod
 
-    # main — full delivery: validate -> plan all -> apply shared -> apply dev ->
-    # (manual) apply prod. Plans run in parallel; applies are SEQUENTIAL to
-    # honour the shared -> dev -> prod dependency order.
+    # main — full delivery: validate -> plan all -> apply shared -> apply staging
+    # -> (manual) apply prod. Plans run in parallel; applies are SEQUENTIAL to
+    # honour the shared -> staging -> prod dependency order.
     main:
       - step: *validate
       - parallel:
           - step: *plan-shared
-          - step: *plan-dev
+          - step: *plan-staging
           - step: *plan-prod
       - step: *apply-shared
-      - step: *apply-dev
+      - step: *apply-staging
       - step: *apply-prod      # trigger: manual + deployment: production
 
   # ── Manual operational pipelines ───────────────────────────────────────────
@@ -261,7 +261,7 @@ pipelines:
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
             - export AWS_ROLE_ARN="$APPLY_ROLE_ARN"
             # Default target env for baked images (override with a Bitbucket var).
-            - export TARGET_ENV="${TARGET_ENV:-dev}"
+            - export TARGET_ENV="${TARGET_ENV:-staging}"
             - |
               for svc in maps dora; do
                 tpl="packer/${svc}.pkr.hcl"

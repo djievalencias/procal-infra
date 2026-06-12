@@ -8,6 +8,6 @@ maps_app_dir: "/opt/maps/current"
 maps_exec: "/usr/bin/node {{ maps_app_dir }}/server.js"
 
 # Connective env (placeholders; real values rendered from SSM at deploy time).
-maps_app_env: "dev"
+maps_app_env: "staging"
 maps_dora_internal_url: "https://dora.procal.internal"
 maps_self_url: "https://procal.devopsinstitute.id"

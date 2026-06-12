@@ -15,7 +15,7 @@ dora_exec: >-
   --bind 0.0.0.0:{{ dora_port }}
 
 # Connective env placeholders (rendered from SSM at deploy time).
-dora_app_env: "dev"
+dora_app_env: "staging"
 dora_database_url: "postgresql://dora:CHANGE_ME@db.procal.internal:5432/dora"
 dora_sns_topic_arn: "arn:aws:sns:ap-southeast-3:000000000000:procal-domain-events"
 dora_sqs_queue_url: "https://sqs.ap-southeast-3.amazonaws.com/000000000000/boots-notifications"
