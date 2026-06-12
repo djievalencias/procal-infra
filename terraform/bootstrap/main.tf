@@ -86,3 +86,81 @@ output "state_bucket" {
   description = "Name of the Terraform state bucket; use as `bucket` in every backend.tf."
   value       = aws_s3_bucket.tfstate.id
 }
+
+# ---------------------------------------------------------------------------
+# Packer build instance profile. Packer reaches the transient build instance
+# over the SSM communicator, so that instance needs an instance profile with
+# SSM-core perms. Created HERE (not in shared) because `bake-amis` must run
+# BEFORE `apply shared` (shared consumes the ops AMIs) — so the profile has to
+# exist before shared does. Customer-managed policy + the mandatory boundary
+# (AWS-managed policy attaches are denied on the Learners account).
+# ---------------------------------------------------------------------------
+data "aws_caller_identity" "current" {}
+
+variable "permissions_boundary_name" {
+  type        = string
+  default     = "LearnerRoleBoundary-Ch1"
+  description = "Mandatory IAM permissions boundary on the Learners account."
+}
+
+resource "aws_iam_policy" "packer_ssm" {
+  name        = "group5-procal-packer-ssm-policy"
+  description = "SSM core for the Packer build instance (SSM communicator)."
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "ssm:UpdateInstanceInformation",
+          "ssmmessages:CreateControlChannel",
+          "ssmmessages:CreateDataChannel",
+          "ssmmessages:OpenControlChannel",
+          "ssmmessages:OpenDataChannel",
+          "ec2messages:AcknowledgeMessage",
+          "ec2messages:DeleteMessage",
+          "ec2messages:FailMessage",
+          "ec2messages:GetEndpoint",
+          "ec2messages:GetMessages",
+          "ec2messages:SendReply"
+        ]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role" "packer_build" {
+  name                 = "procal-packer-build"
+  permissions_boundary = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.permissions_boundary_name}"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect    = "Allow"
+        Action    = "sts:AssumeRole"
+        Principal = { Service = "ec2.amazonaws.com" }
+      }
+    ]
+  })
+
+  tags = { Name = "procal-packer-build" }
+}
+
+resource "aws_iam_role_policy_attachment" "packer_ssm" {
+  role       = aws_iam_role.packer_build.name
+  policy_arn = aws_iam_policy.packer_ssm.arn
+}
+
+resource "aws_iam_instance_profile" "packer_build" {
+  name = "procal-packer-build"
+  role = aws_iam_role.packer_build.name
+  tags = { Name = "procal-packer-build" }
+}
+
+output "packer_instance_profile" {
+  description = "Instance profile the packer/*.pkr.hcl templates attach to the build instance."
+  value       = aws_iam_instance_profile.packer_build.name
+}

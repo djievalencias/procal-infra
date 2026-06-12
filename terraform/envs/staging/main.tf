@@ -91,10 +91,29 @@ module "instance_iam" {
 }
 
 # ---------------------------------------------------------------------------
+# AMIs — resolve from /group5-procal/staging/ami/<svc> (published by bake-amis),
+# with an optional var override (set maps_ami_id/dora_ami_id to pin an image).
+# ---------------------------------------------------------------------------
+data "aws_ssm_parameter" "maps_ami" {
+  count = var.maps_ami_id == "" ? 1 : 0
+  name  = "/group5-procal/${local.env}/ami/maps"
+}
+
+data "aws_ssm_parameter" "dora_ami" {
+  count = var.dora_ami_id == "" ? 1 : 0
+  name  = "/group5-procal/${local.env}/ami/dora"
+}
+
+locals {
+  maps_ami = var.maps_ami_id != "" ? var.maps_ami_id : data.aws_ssm_parameter.maps_ami[0].value
+  dora_ami = var.dora_ami_id != "" ? var.dora_ami_id : data.aws_ssm_parameter.dora_ami[0].value
+}
+
+# ---------------------------------------------------------------------------
 # maps box — runs maps (:5173). Private; reached over the VPN into the VPC.
 # ---------------------------------------------------------------------------
 resource "aws_instance" "maps" {
-  ami                         = var.maps_ami_id
+  ami                         = local.maps_ami
   instance_type               = var.maps_instance_type
   subnet_id                   = local.s.staging_private_subnet_ids[0]
   vpc_security_group_ids      = [local.s.sg_staging_maps_id]
@@ -114,7 +133,7 @@ resource "aws_instance" "maps" {
 # dora box — runs dora (:8000). Private; reached over the VPN into the VPC.
 # ---------------------------------------------------------------------------
 resource "aws_instance" "dora" {
-  ami                         = var.dora_ami_id
+  ami                         = local.dora_ami
   instance_type               = var.dora_instance_type
   subnet_id                   = local.s.staging_private_subnet_ids[0]
   vpc_security_group_ids      = [local.s.sg_staging_dora_id]

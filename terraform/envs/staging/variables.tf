@@ -17,7 +17,7 @@ variable "maps_instance_type" {
 }
 
 variable "maps_ami_id" {
-  description = "AMI for the maps box (Packer-baked image running maps). Required at apply time."
+  description = "Optional AMI override for the maps box; defaults to /group5-procal/staging/ami/maps (published by bake-amis)."
   type        = string
   default     = ""
 }
@@ -30,7 +30,7 @@ variable "dora_instance_type" {
 }
 
 variable "dora_ami_id" {
-  description = "AMI for the dora box (Packer-baked image running dora). Required at apply time."
+  description = "Optional AMI override for the dora box; defaults to /group5-procal/staging/ami/dora (published by bake-amis)."
   type        = string
   default     = ""
 }
