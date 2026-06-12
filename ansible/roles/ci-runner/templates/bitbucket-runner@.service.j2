@@ -1,0 +1,27 @@
+# {{ ansible_managed }}
+# One instance per repository runner: bitbucket-runner@maps, @dora, @boots.
+# Creds come from /opt/bbrunner/env/%i.env (written at boot from Secrets Manager).
+[Unit]
+Description=Bitbucket Pipelines runner (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ common_service_user }}
+Group={{ common_service_group }}
+EnvironmentFile={{ ci_runner_home }}/env/%i.env
+WorkingDirectory={{ ci_runner_home }}/runner/bin
+ExecStart={{ ci_runner_home }}/runner/bin/start.sh \
+  --accountUuid ${ACCOUNT_UUID} \
+  --repositoryUuid ${REPOSITORY_UUID} \
+  --runnerUuid ${RUNNER_UUID} \
+  --OAuthClientId ${OAUTH_CLIENT_ID} \
+  --OAuthClientSecret ${OAUTH_CLIENT_SECRET} \
+  --runtime linux-shell \
+  --workingDirectory {{ ci_runner_home }}/temp/%i
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

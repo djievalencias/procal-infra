@@ -1,0 +1,14 @@
+---
+- name: Install Amazon Corretto (Java 17)
+  ansible.builtin.dnf:
+    name: "{{ java_package }}"
+    state: present
+
+- name: Record the installed Java version
+  ansible.builtin.command: java -version
+  register: java_version_out
+  changed_when: false
+
+- name: Show the installed Java version
+  ansible.builtin.debug:
+    msg: "{{ java_version_out.stderr_lines | default(java_version_out.stdout_lines) | first }}"

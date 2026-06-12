@@ -1,0 +1,27 @@
+---
+# ci-runner — a single in-VPC EC2 hosting one Bitbucket Pipelines SHELL runner
+# agent PER repository (maps/dora/boots), plus the SonarScanner CLI on PATH. The
+# agent connects OUTBOUND to Bitbucket; pipeline steps with `runs-on: procalvpc`
+# land here so the private SonarQube is reachable.
+common_service_user: "bbrunner"
+common_service_group: "bbrunner"
+
+ci_runner_home: "/opt/bbrunner"
+
+# Bitbucket Pipelines runner (Linux shell). Tarball extracts bin/start.sh.
+ci_runner_version: "4.3.0"
+ci_runner_download_url: "https://product-downloads.atlassian.com/software/bitbucket/pipelines/atlassian-bitbucket-pipelines-runner-{{ ci_runner_version }}.tar.gz"
+
+# One agent per repository runner. Each repo's creds live under this key in the
+# secret, populated out-of-band AFTER apply (TF owns the empty container only):
+#   {"maps": {account_uuid, repository_uuid, runner_uuid, oauth_client_id, oauth_client_secret}, "dora": {...}, "boots": {...}}
+ci_runner_repos:
+  - maps
+  - dora
+  - boots
+ci_runner_secret_name: "group5-procal-ci-runner-sm"
+ci_runner_region: "ap-southeast-3"
+
+# SonarScanner CLI (bundles its own JRE) — used by the app repos' sonar step.
+sonar_scanner_version: "6.2.1.4610"
+sonar_scanner_url: "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-{{ sonar_scanner_version }}-linux-x64.zip"

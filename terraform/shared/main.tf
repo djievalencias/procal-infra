@@ -255,3 +255,79 @@ module "sonarqube" {
   health_check_path   = "/api/system/status"
   tags                = local.tags
 }
+
+# ---------------------------------------------------------------------------
+# CI runner — a single in-VPC EC2 hosting one Bitbucket SHELL runner agent per
+# app repo (maps/dora/boots) + the SonarScanner CLI, so CI can reach the private
+# SonarQube. Egress-only (the agent dials OUT to Bitbucket). Registration creds
+# live in group5-procal-ci-runner-sm — TF owns the EMPTY container; you populate
+# the value out-of-band after apply, and the agents self-register.
+# ---------------------------------------------------------------------------
+resource "aws_security_group" "ci_runner" {
+  name        = "group5-procal-sg-ci-runner"
+  description = "CI runner: egress-only (outbound to Bitbucket + SonarQube)."
+  vpc_id      = module.network.vpc_id
+  tags        = merge(local.tags, { Name = "group5-procal-sg-ci-runner" })
+}
+
+resource "aws_vpc_security_group_egress_rule" "ci_runner_all" {
+  security_group_id = aws_security_group.ci_runner.id
+  ip_protocol       = "-1"
+  cidr_ipv4         = "0.0.0.0/0"
+}
+
+resource "aws_secretsmanager_secret" "ci_runner" {
+  name = "group5-procal-ci-runner-sm"
+  tags = merge(local.tags, { Name = "group5-procal-ci-runner-sm", Environment = "shared" })
+}
+
+resource "aws_iam_policy" "ci_runner_secret" {
+  name        = "group5-procal-ci-runner-secret-policy"
+  description = "Read the Bitbucket runner registration secret."
+  tags        = merge(local.tags, { Name = "group5-procal-ci-runner-secret-policy" })
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = "${aws_secretsmanager_secret.ci_runner.arn}*"
+      }
+    ]
+  })
+}
+
+module "ci_runner_iam" {
+  source  = "../modules/instance-iam"
+  env     = "shared"
+  service = "ci-runner"
+  policy_arns = [
+    aws_iam_policy.ssm_access.arn,
+    aws_iam_policy.ci_runner_secret.arn,
+  ]
+  tags = local.tags
+}
+
+data "aws_ssm_parameter" "ci_runner_ami" {
+  name = "/group5-procal/shared/ami/ci-runner"
+}
+
+resource "aws_instance" "ci_runner" {
+  ami                    = data.aws_ssm_parameter.ci_runner_ami.value
+  instance_type          = var.ci_runner_instance_type
+  subnet_id              = element(module.network.prod_private_subnet_ids, 0)
+  vpc_security_group_ids = [aws_security_group.ci_runner.id]
+  iam_instance_profile   = module.ci_runner_iam.instance_profile_name
+
+  metadata_options {
+    http_tokens   = "required"
+    http_endpoint = "enabled"
+  }
+
+  tags = merge(local.tags, {
+    Name    = "group5-procal-ci-runner"
+    service = "ci-runner"
+    env     = "shared"
+  })
+}

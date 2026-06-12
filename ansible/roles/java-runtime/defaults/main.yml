@@ -1,0 +1,3 @@
+---
+# Java runtime shared by the SonarQube server and the Bitbucket runner agent.
+java_package: "java-17-amazon-corretto-headless"

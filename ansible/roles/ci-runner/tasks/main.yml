@@ -1,0 +1,88 @@
+---
+# Runner working dirs (the common role already created the bbrunner user +
+# /opt/bbrunner/{releases,shared}).
+- name: Create the runner directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ common_service_user }}"
+    group: "{{ common_service_group }}"
+    mode: "0755"
+  loop:
+    - "{{ ci_runner_home }}/runner"
+    - "{{ ci_runner_home }}/temp"
+    - "{{ ci_runner_home }}/env"
+
+# --- Bitbucket Pipelines runner agent ---------------------------------------
+- name: Download the Bitbucket Pipelines runner
+  ansible.builtin.get_url:
+    url: "{{ ci_runner_download_url }}"
+    dest: "/tmp/bitbucket-runner-{{ ci_runner_version }}.tar.gz"
+    mode: "0644"
+
+- name: Unpack the runner
+  ansible.builtin.unarchive:
+    src: "/tmp/bitbucket-runner-{{ ci_runner_version }}.tar.gz"
+    dest: "{{ ci_runner_home }}/runner"
+    remote_src: true
+    owner: "{{ common_service_user }}"
+    group: "{{ common_service_group }}"
+
+# --- SonarScanner CLI (bundles a JRE; on PATH for the sonar step) ------------
+- name: Download the SonarScanner CLI
+  ansible.builtin.get_url:
+    url: "{{ sonar_scanner_url }}"
+    dest: "/tmp/sonar-scanner-{{ sonar_scanner_version }}.zip"
+    mode: "0644"
+
+- name: Unpack the SonarScanner CLI
+  ansible.builtin.unarchive:
+    src: "/tmp/sonar-scanner-{{ sonar_scanner_version }}.zip"
+    dest: /opt
+    remote_src: true
+    owner: root
+    group: root
+
+- name: Symlink sonar-scanner onto PATH
+  ansible.builtin.file:
+    src: "/opt/sonar-scanner-{{ sonar_scanner_version }}-linux-x64/bin/sonar-scanner"
+    dest: /usr/local/bin/sonar-scanner
+    state: link
+
+# --- Boot-time secret fetch + per-repo systemd units ------------------------
+- name: Install the runner secret-fetch script
+  ansible.builtin.template:
+    src: fetch-runner-secrets.sh.j2
+    dest: /usr/local/bin/fetch-runner-secrets.sh
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Install the per-repo runner systemd template unit
+  ansible.builtin.template:
+    src: bitbucket-runner@.service.j2
+    dest: "/etc/systemd/system/bitbucket-runner@.service"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Install the secret-fetch oneshot + timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - bitbucket-runner-secrets.service
+    - bitbucket-runner-secrets.timer
+  notify: Reload systemd
+
+# The timer re-fetches the secret every couple of minutes and starts any runner
+# whose creds have appeared — so populating the secret AFTER apply is enough,
+# no SSH/restart needed.
+- name: Enable the secret-fetch timer at boot
+  ansible.builtin.systemd:
+    name: bitbucket-runner-secrets.timer
+    enabled: true

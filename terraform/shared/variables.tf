@@ -34,9 +34,15 @@ variable "app_repos" {
   }
 }
 
-# --- Ops-tier ASG sizing (grafana, sonarqube: single instance, self-heal) ---
+# --- Ops-tier instance sizing ---
 variable "ops_instance_type" {
-  description = "Instance type for the ops-tier ASGs (grafana, sonarqube)."
+  description = "Instance type for the ops-tier instances (grafana, sonarqube)."
   type        = string
   default     = "t3.large"
+}
+
+variable "ci_runner_instance_type" {
+  description = "Instance type for the in-VPC Bitbucket CI runner."
+  type        = string
+  default     = "t3.medium"
 }

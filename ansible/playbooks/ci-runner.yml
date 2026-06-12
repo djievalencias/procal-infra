@@ -1,0 +1,10 @@
+---
+# ci-runner image: base + Alloy + Java + the Bitbucket shell runner agents +
+# SonarScanner CLI. No creds baked — fetched from Secrets Manager at boot.
+- name: Configure the ci-runner image
+  hosts: all
+  become: true
+  roles:
+    - common
+    - java-runtime
+    - ci-runner
