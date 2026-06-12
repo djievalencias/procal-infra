@@ -41,7 +41,13 @@ variable "ami_arch" {
 variable "env" {
   type        = string
   default     = "staging"
-  description = "Target environment label baked into AMI tags (staging | prod)."
+  description = "Target environment label baked into AMI tags (staging | prod | shared)."
+}
+
+variable "service" {
+  type        = string
+  default     = ""
+  description = "Service name passed by the bake-amis loop (templates hardcode their own; declared so -var service=... is valid)."
 }
 
 variable "ssh_username" {

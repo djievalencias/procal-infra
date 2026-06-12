@@ -136,3 +136,19 @@ output "plan_role_arn" {
 output "apply_role_arn" {
   value = module.ci_oidc.apply_role_arn
 }
+
+# --- Ops tier (single instances) ---
+output "sonarqube_dns" {
+  value       = aws_route53_record.sonarqube.fqdn
+  description = "Private DNS for SonarQube (set as the SONAR_HOST_URL host)."
+}
+
+output "grafana_dns" {
+  value       = aws_route53_record.grafana.fqdn
+  description = "Private DNS for Grafana + LGTM (reach over VPN on :3000)."
+}
+
+output "ci_runner_instance_id" {
+  value       = aws_instance.ci_runner.id
+  description = "In-VPC Bitbucket CI runner instance id."
+}

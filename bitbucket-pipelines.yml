@@ -283,3 +283,25 @@ pipelines:
                   --value "$ami_id" \
                   --overwrite
               done
+            # Ops-tier images (env=shared): sonarqube, grafana+LGTM, ci-runner.
+            # The shared root reads /group5-procal/shared/ami/<svc>.
+            - |
+              for svc in sonarqube grafana ci-runner; do
+                tpl="packer/${svc}.pkr.hcl"
+                echo "== packer build (shared): $tpl =="
+                packer init "$tpl"
+                packer validate "$tpl"
+                packer build -color=false \
+                  -var "region=ap-southeast-3" \
+                  -var "env=shared" \
+                  -var "service=${svc}" \
+                  "$tpl"
+                ami_id=$(jq -r '.builds[-1].artifact_id' "packer/manifest-${svc}.json" | cut -d: -f2)
+                echo "Publishing AMI $ami_id for $svc -> /group5-procal/shared/ami/${svc}"
+                aws ssm put-parameter \
+                  --region ap-southeast-3 \
+                  --name "/group5-procal/shared/ami/${svc}" \
+                  --type String \
+                  --value "$ami_id" \
+                  --overwrite
+              done
