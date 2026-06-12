@@ -46,3 +46,9 @@ variable "ci_runner_instance_type" {
   type        = string
   default     = "t3.medium"
 }
+
+variable "sonarqube_data_volume_size" {
+  description = "Size (GiB) of the SonarQube persistent EBS data volume."
+  type        = number
+  default     = 20
+}

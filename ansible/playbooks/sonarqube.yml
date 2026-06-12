@@ -1,0 +1,10 @@
+---
+# sonarqube image: base + Alloy + Java + SonarQube server. Data lives on a
+# persistent EBS volume attached by Terraform (mounted on first boot).
+- name: Configure the sonarqube image
+  hosts: all
+  become: true
+  roles:
+    - common
+    - java-runtime
+    - sonarqube

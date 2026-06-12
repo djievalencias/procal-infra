@@ -6,3 +6,5 @@ collections:
     version: ">=8.0.0"
   - name: community.general # misc helpers
     version: ">=9.0.0"
+  - name: ansible.posix     # sysctl (SonarQube/Elasticsearch kernel limits)
+    version: ">=1.5.0"

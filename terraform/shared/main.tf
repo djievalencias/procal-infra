@@ -239,21 +239,62 @@ module "grafana" {
   tags                = local.tags
 }
 
-module "sonarqube" {
-  source = "../modules/service-asg"
+# ---------------------------------------------------------------------------
+# SonarQube — single instance (stateful: a persistent EBS data volume survives
+# replacement) reached at sonarqube.private.devopsinstitute.id from the in-VPC
+# runner + VPN browsers. AMI baked by packer/sonarqube.pkr.hcl.
+# ---------------------------------------------------------------------------
+data "aws_ssm_parameter" "sonarqube_ami" {
+  name = "/group5-procal/shared/ami/sonarqube"
+}
 
-  env                 = "shared"
-  service             = "sonarqube"
-  vpc_id              = module.network.vpc_id
-  vpc_zone_identifier = module.network.prod_private_subnet_ids
-  security_group_ids  = [aws_security_group.ops.id]
-  instance_type       = var.ops_instance_type
-  min_size            = 1
-  max_size            = 1
-  desired_capacity    = 1
-  container_port      = 9000
-  health_check_path   = "/api/system/status"
-  tags                = local.tags
+module "sonarqube_iam" {
+  source      = "../modules/instance-iam"
+  env         = "shared"
+  service     = "sonarqube"
+  policy_arns = [aws_iam_policy.ssm_access.arn]
+  tags        = local.tags
+}
+
+resource "aws_instance" "sonarqube" {
+  ami                    = data.aws_ssm_parameter.sonarqube_ami.value
+  instance_type          = var.ops_instance_type
+  subnet_id              = element(module.network.prod_private_subnet_ids, 0)
+  vpc_security_group_ids = [aws_security_group.ops.id]
+  iam_instance_profile   = module.sonarqube_iam.instance_profile_name
+
+  metadata_options {
+    http_tokens   = "required"
+    http_endpoint = "enabled"
+  }
+
+  tags = merge(local.tags, {
+    Name    = "group5-procal-sonarqube"
+    service = "sonarqube"
+    env     = "shared"
+  })
+}
+
+resource "aws_ebs_volume" "sonarqube_data" {
+  availability_zone = aws_instance.sonarqube.availability_zone
+  size              = var.sonarqube_data_volume_size
+  type              = "gp3"
+  encrypted         = true
+  tags              = merge(local.tags, { Name = "group5-procal-sonarqube-data" })
+}
+
+resource "aws_volume_attachment" "sonarqube_data" {
+  device_name = "/dev/sdf" # AL2023/Nitro surfaces this as /dev/nvme1n1
+  volume_id   = aws_ebs_volume.sonarqube_data.id
+  instance_id = aws_instance.sonarqube.id
+}
+
+resource "aws_route53_record" "sonarqube" {
+  zone_id = data.aws_route53_zone.private.zone_id
+  name    = "sonarqube.private.devopsinstitute.id"
+  type    = "A"
+  ttl     = 60
+  records = [aws_instance.sonarqube.private_ip]
 }
 
 # ---------------------------------------------------------------------------

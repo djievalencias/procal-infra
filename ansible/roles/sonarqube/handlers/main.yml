@@ -1,0 +1,6 @@
+---
+# Only daemon-reload at bake time; SonarQube starts on first boot (it needs the
+# attached EBS data volume, which doesn't exist on the Packer build instance).
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true

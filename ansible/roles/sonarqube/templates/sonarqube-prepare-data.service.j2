@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+# Format-if-empty + mount the attached EBS data volume before SonarQube starts.
+# Pulled in by sonarqube.service (Requires=), so it runs on first boot.
+[Unit]
+Description=Prepare the SonarQube data volume
+After=local-fs.target
+Before=sonarqube.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/sonarqube-prepare-data.sh

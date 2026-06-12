@@ -1,0 +1,23 @@
+---
+# sonarqube — self-hosted code-quality server (Java + embedded Elasticsearch).
+# Runs as a dedicated non-root user; data on a persistent EBS volume.
+common_service_user: "sonarqube"
+common_service_group: "sonarqube"
+
+# SonarQube Community (Java 17 compatible). Zip extracts sonarqube-<ver>/.
+sonarqube_version: "9.9.8.100196"
+sonarqube_download_url: "https://binaries.sonarsource.com/Distribution/sonarqube/sonarqube-{{ sonarqube_version }}.zip"
+
+sonarqube_base: "/opt/sonarqube"
+sonarqube_home: "/opt/sonarqube/server"     # symlink -> sonarqube-<ver>
+sonarqube_data_dir: "/opt/sonarqube/data"   # the EBS mount
+sonarqube_temp_dir: "/opt/sonarqube/temp"
+
+# EBS data volume — Terraform attaches it at this device name.
+sonarqube_data_device: "/dev/sdf"
+
+# Database: empty => embedded H2 (gets scanning working; not production-grade).
+# Set to a Postgres JDBC URL (+ user/pass) to use the shared RDS `sonarqube` DB.
+sonarqube_db_url: ""
+sonarqube_db_username: "sonarqube"
+sonarqube_db_password: ""
