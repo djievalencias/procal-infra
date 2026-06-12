@@ -1,6 +1,11 @@
-output "dev_instance_private_ip" {
-  description = "Private IP of the single dev box (dora + maps); the Route 53 A-record target."
-  value       = aws_instance.dev.private_ip
+output "maps_private_ip" {
+  description = "Private IP of the staging maps box; the private-zone A-record target."
+  value       = aws_instance.maps.private_ip
+}
+
+output "dora_private_ip" {
+  description = "Private IP of the staging dora box; the private-zone A-record target."
+  value       = aws_instance.dora.private_ip
 }
 
 output "rds_endpoint" {

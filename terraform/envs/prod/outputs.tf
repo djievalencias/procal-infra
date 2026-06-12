@@ -1,16 +1,11 @@
 output "public_alb_dns" {
-  description = "Public ALB DNS name."
+  description = "Shared public ALB DNS name (group5-procal + group5-procal-api ALIAS target)."
   value       = aws_lb.public.dns_name
 }
 
 output "internal_alb_dns" {
-  description = "Internal ALB DNS name."
+  description = "Internal ALB DNS name (private maps -> dora; dora.procal.devopsinstitute.id target)."
   value       = aws_lb.internal.dns_name
-}
-
-output "dora_api_alb_dns" {
-  description = "Dedicated dora API ALB DNS name (the api_hostname ALIAS target)."
-  value       = aws_lb.dora_api.dns_name
 }
 
 output "rds_endpoint" {

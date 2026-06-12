@@ -1,30 +1,44 @@
 variable "env" {
   description = "Environment name."
   type        = string
-  default     = "dev"
+  default     = "staging"
 }
 
 variable "state_bucket" {
-  description = "Terraform state bucket (procal-tfstate-<acct>), for reading shared remote state."
+  description = "Terraform state bucket, for reading shared remote state."
   type        = string
 }
 
-# --- Per-env subnet selection ---
-variable "app_subnet_count" {
-  description = "How many private-app subnets to consider (dev=1)."
-  type        = number
-  default     = 1
+# --- maps box (single EC2 running maps; no ALB, no ASG) ---
+variable "maps_instance_type" {
+  description = "Instance type for the staging maps box."
+  type        = string
+  default     = "t3.small"
+}
+
+variable "maps_ami_id" {
+  description = "AMI for the maps box (Packer-baked image running maps). Required at apply time."
+  type        = string
+  default     = ""
+}
+
+# --- dora box (single EC2 running dora; no ALB, no ASG) ---
+variable "dora_instance_type" {
+  description = "Instance type for the staging dora box."
+  type        = string
+  default     = "t3.small"
+}
+
+variable "dora_ami_id" {
+  description = "AMI for the dora box (Packer-baked image running dora). Required at apply time."
+  type        = string
+  default     = ""
 }
 
 # --- RDS ---
 variable "rds_instance_class" {
   description = "RDS instance class."
   type        = string
-}
-
-variable "rds_multi_az" {
-  description = "RDS Multi-AZ (prod only)."
-  type        = bool
 }
 
 variable "rds_allocated_storage" {
@@ -37,23 +51,4 @@ variable "rds_master_password" {
   description = "RDS master password (wire from Secrets Manager / TF_VAR in CI)."
   type        = string
   sensitive   = true
-}
-
-# --- Dev box (single EC2 running dora + maps; no ALB, no ASG) ---
-variable "dev_instance_type" {
-  description = "Instance type for the single dev box."
-  type        = string
-  default     = "t3.small"
-}
-
-variable "dev_ami_id" {
-  description = "AMI for the dev box (Packer-baked image running dora + maps). Required at apply time."
-  type        = string
-  default     = ""
-}
-
-variable "api_hostname" {
-  description = "Hostname pointed (A record) at the dev box's private IP for diego/dev. Reached over the VPN."
-  type        = string
-  default     = "api-dev.procal.devopsinstitute.id"
 }

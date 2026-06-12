@@ -5,27 +5,14 @@ variable "env" {
 }
 
 variable "state_bucket" {
-  description = "Terraform state bucket (procal-tfstate-<acct>), for reading shared remote state."
+  description = "Terraform state bucket, for reading shared remote state."
   type        = string
-}
-
-# --- Per-env subnet selection ---
-# dev runs single-AZ where it can: pass a single subnet for the ASGs.
-variable "app_subnet_count" {
-  description = "How many private-app subnets the ASGs span (dev=1, prod=2)."
-  type        = number
-  default     = 1
 }
 
 # --- RDS ---
 variable "rds_instance_class" {
   description = "RDS instance class."
   type        = string
-}
-
-variable "rds_multi_az" {
-  description = "RDS Multi-AZ (prod only)."
-  type        = bool
 }
 
 variable "rds_allocated_storage" {
@@ -50,20 +37,11 @@ variable "services" {
   }))
 }
 
-variable "acm_certificate_arn" {
-  description = "ACM certificate ARN for the maps public ALB HTTPS listener (DNS-validated in the public zone)."
-  type        = string
-  default     = ""
-}
-
+# --- dora public ALB cert ---
+# No ACM cert exists yet for group5-procal-api.devopsinstitute.id; request one
+# (DNS-validated in devopsinstitute.id) before the dora HTTPS listener applies.
 variable "api_certificate_arn" {
-  description = "ACM certificate ARN for the dedicated dora API ALB HTTPS listener. Must cover api_hostname (e.g. api.procal.devopsinstitute.id)."
+  description = "ACM certificate ARN for the dora public ALB HTTPS listener (covers group5-procal-api.devopsinstitute.id)."
   type        = string
   default     = ""
-}
-
-variable "api_hostname" {
-  description = "Public hostname for the dedicated dora API ALB (diego iOS app). Must be covered by api_certificate_arn."
-  type        = string
-  default     = "api.procal.devopsinstitute.id"
 }

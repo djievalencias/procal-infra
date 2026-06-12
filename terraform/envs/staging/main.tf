@@ -1,9 +1,12 @@
-# envs/dev — composition for the dev environment.
+# envs/staging — composition for the staging environment.
 #
-# Dev has NO load balancers and NO ASGs. It is a SINGLE private EC2 instance
-# running both dora (:8000) and maps (:5173), reached over a VPN into the VPC.
-# Route 53 points straight at the instance's private IP and clients hit it
-# directly over HTTP. RDS (single-AZ) is the only other piece.
+# Staging has NO load balancers and NO ASGs. It is TWO single private EC2
+# instances — maps (:5173) and dora (:8000) — reached over a VPN into the VPC.
+# Route 53 (private zone) points straight at each instance's private IP and
+# clients hit them directly over HTTP. RDS (Single-AZ) is the data tier.
+#
+# Shared learner VPC / subnets / SGs / zones are REFERENCED via remote state
+# (consumed as local.s.X); group5-procal resources are PROVISIONED here.
 
 data "terraform_remote_state" "shared" {
   backend = "s3"
@@ -18,122 +21,146 @@ locals {
   s    = data.terraform_remote_state.shared.outputs
   env  = var.env
   tags = { Project = "procal", Environment = var.env, ManagedBy = "terraform" }
-
-  # dev folds onto a single app subnet.
-  app_subnets = slice(local.s.private_app_subnet_ids, 0, var.app_subnet_count)
 }
 
 # ---------------------------------------------------------------------------
-# RDS (single-AZ in dev).
+# Per-env customer-managed IAM policies. AWS-managed attaches are denied on the
+# Learners account, so the instance roles get scoped customer-managed policies:
+#   - secret-manager: read the staging RDS secret.
+#   - sqs: send/receive on the boots notifications queue.
 # ---------------------------------------------------------------------------
-module "data" {
-  source             = "../../modules/data"
-  env                = local.env
-  subnet_ids         = local.s.private_data_subnet_ids
-  security_group_ids = [local.s.sg_rds_id]
-  instance_class     = var.rds_instance_class
-  multi_az           = var.rds_multi_az
-  allocated_storage  = var.rds_allocated_storage
-  master_password    = var.rds_master_password
-  tags               = local.tags
+resource "aws_iam_policy" "secret_manager" {
+  name        = "group5-procal-${local.env}-secret-manager-policy"
+  description = "Read the staging RDS Secrets Manager secret."
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = "arn:aws:secretsmanager:*:*:secret:group5-procal-${local.env}-rds-sm*"
+      }
+    ]
+  })
+
+  tags = merge(local.tags, { Name = "group5-procal-${local.env}-secret-manager-policy" })
+}
+
+resource "aws_iam_policy" "sqs" {
+  name        = "group5-procal-${local.env}-sqs-policy"
+  description = "Send/receive on the boots notifications SQS queue."
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "sqs:SendMessage",
+          "sqs:ReceiveMessage",
+          "sqs:DeleteMessage",
+          "sqs:GetQueueAttributes",
+        ]
+        Resource = "arn:aws:sqs:*:*:group5-procal-${local.env}-boots-notifications*"
+      }
+    ]
+  })
+
+  tags = merge(local.tags, { Name = "group5-procal-${local.env}-sqs-policy" })
 }
 
 # ---------------------------------------------------------------------------
-# Single dev box — runs dora (:8000) + maps (:5173). Private; reached over the
-# VPN into the VPC (so no public IP, no ALB). Its SG accepts those ports + SSH
-# only from within the VPC (where VPN clients land).
+# Per-service instance IAM roles (maps, dora). Each carries the mandatory
+# permissions boundary (set inside the module) and the four customer-managed
+# policies below.
 # ---------------------------------------------------------------------------
-resource "aws_security_group" "dev" {
-  name        = "group5-procal-dev-box-sg"
-  description = "Dev box: dora/maps/ssh from within the VPC (VPN clients)."
-  vpc_id      = local.s.vpc_id
-  tags        = merge(local.tags, { Name = "group5-procal-dev-box-sg" })
+module "instance_iam" {
+  source   = "../../modules/instance-iam"
+  for_each = toset(["maps", "dora"])
+
+  env     = local.env
+  service = each.key
+  policy_arns = [
+    local.s.ssm_access_policy_arn,
+    local.s.artifacts_policy_arn,
+    aws_iam_policy.secret_manager.arn,
+    aws_iam_policy.sqs.arn,
+  ]
+  tags = local.tags
 }
 
-resource "aws_vpc_security_group_ingress_rule" "dev_dora" {
-  security_group_id = aws_security_group.dev.id
-  ip_protocol       = "tcp"
-  from_port         = 8000
-  to_port           = 8000
-  cidr_ipv4         = local.s.vpc_cidr
-  description       = "dora :8000 from within the VPC (VPN)"
-}
-
-resource "aws_vpc_security_group_ingress_rule" "dev_maps" {
-  security_group_id = aws_security_group.dev.id
-  ip_protocol       = "tcp"
-  from_port         = 5173
-  to_port           = 5173
-  cidr_ipv4         = local.s.vpc_cidr
-  description       = "maps :5173 from within the VPC (VPN)"
-}
-
-resource "aws_vpc_security_group_ingress_rule" "dev_ssh" {
-  security_group_id = aws_security_group.dev.id
-  ip_protocol       = "tcp"
-  from_port         = 22
-  to_port           = 22
-  cidr_ipv4         = local.s.vpc_cidr
-  description       = "SSH from within the VPC (VPN)"
-}
-
-resource "aws_vpc_security_group_egress_rule" "dev_all" {
-  security_group_id = aws_security_group.dev.id
-  ip_protocol       = "-1"
-  cidr_ipv4         = "0.0.0.0/0"
-}
-
-resource "aws_instance" "dev" {
-  ami                         = var.dev_ami_id
-  instance_type               = var.dev_instance_type
-  subnet_id                   = local.app_subnets[0]
-  vpc_security_group_ids      = [aws_security_group.dev.id]
+# ---------------------------------------------------------------------------
+# maps box — runs maps (:5173). Private; reached over the VPN into the VPC.
+# ---------------------------------------------------------------------------
+resource "aws_instance" "maps" {
+  ami                         = var.maps_ami_id
+  instance_type               = var.maps_instance_type
+  subnet_id                   = local.s.staging_private_subnet_ids[0]
+  vpc_security_group_ids      = [local.s.sg_staging_maps_id]
   associate_public_ip_address = false
+  key_name                    = "Group8-aform-sherly-key"
+  iam_instance_profile        = module.instance_iam["maps"].instance_profile_name
 
   metadata_options {
     http_tokens   = "required" # IMDSv2 only
     http_endpoint = "enabled"
   }
 
-  tags = merge(local.tags, { Name = "group5-procal-dev-box" })
-}
-
-# Let the dev box reach the (shared) RDS security group on :5432.
-resource "aws_vpc_security_group_ingress_rule" "rds_from_dev" {
-  security_group_id            = local.s.sg_rds_id
-  ip_protocol                  = "tcp"
-  from_port                    = 5432
-  to_port                      = 5432
-  referenced_security_group_id = aws_security_group.dev.id
-  description                  = "Postgres from the dev box"
+  tags = merge(local.tags, { Name = "group5-procal-${local.env}-maps-ec2" })
 }
 
 # ---------------------------------------------------------------------------
-# DNS — point the API hostname + private names straight at the box's private
-# IP. Resolvable everywhere, but only routable from inside the VPC / the VPN.
+# dora box — runs dora (:8000). Private; reached over the VPN into the VPC.
 # ---------------------------------------------------------------------------
-resource "aws_route53_record" "api" {
-  zone_id = local.s.public_zone_id
-  name    = var.api_hostname
-  type    = "A"
-  ttl     = 300
-  records = [aws_instance.dev.private_ip]
+resource "aws_instance" "dora" {
+  ami                         = var.dora_ami_id
+  instance_type               = var.dora_instance_type
+  subnet_id                   = local.s.staging_private_subnet_ids[0]
+  vpc_security_group_ids      = [local.s.sg_staging_dora_id]
+  associate_public_ip_address = false
+  key_name                    = "Group8-aform-sherly-key"
+  iam_instance_profile        = module.instance_iam["dora"].instance_profile_name
+
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only
+    http_endpoint = "enabled"
+  }
+
+  tags = merge(local.tags, { Name = "group5-procal-${local.env}-dora-ec2" })
 }
 
-resource "aws_route53_record" "internal" {
-  for_each = toset(["dora", "maps"])
-
-  zone_id = local.s.private_zone_id
-  name    = "${each.value}.${local.s.private_zone_name}"
-  type    = "A"
-  ttl     = 300
-  records = [aws_instance.dev.private_ip]
+# ---------------------------------------------------------------------------
+# RDS (Single-AZ in staging).
+# ---------------------------------------------------------------------------
+module "data" {
+  source             = "../../modules/data"
+  env                = local.env
+  subnet_ids         = local.s.staging_private_subnet_ids
+  security_group_ids = [local.s.sg_staging_rds_id]
+  instance_class     = var.rds_instance_class
+  multi_az           = false
+  allocated_storage  = var.rds_allocated_storage
+  master_password    = var.rds_master_password
+  tags               = local.tags
 }
 
-resource "aws_route53_record" "db_internal" {
+# ---------------------------------------------------------------------------
+# DNS — private-zone A records straight at each box's private IP. Resolvable
+# everywhere, but only routable from inside the VPC / over the VPN.
+# ---------------------------------------------------------------------------
+resource "aws_route53_record" "maps" {
   zone_id = local.s.private_zone_id
-  name    = "db.${local.s.private_zone_name}"
-  type    = "CNAME"
+  name    = "group5-procal-${local.env}.private.devopsinstitute.id"
+  type    = "A"
   ttl     = 300
-  records = [module.data.db_address]
+  records = [aws_instance.maps.private_ip]
+}
+
+resource "aws_route53_record" "dora" {
+  zone_id = local.s.private_zone_id
+  name    = "group5-procal-${local.env}-api.private.devopsinstitute.id"
+  type    = "A"
+  ttl     = 300
+  records = [aws_instance.dora.private_ip]
 }

@@ -10,7 +10,7 @@ terraform {
 
   backend "s3" {
     # bucket = "group5-procal-tfstate-<acct>"  (set via -backend-config after bootstrap)
-    key          = "procal/dev/terraform.tfstate"
+    key          = "procal/staging/terraform.tfstate"
     region       = "ap-southeast-3"
     encrypt      = true
     use_lockfile = true # S3-native locking; NO DynamoDB
