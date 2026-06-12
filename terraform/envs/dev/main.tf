@@ -1,10 +1,9 @@
 # envs/dev — composition for the dev environment.
 #
-# Reads shared's network/sg/zone outputs via remote state, then stands up:
-#   - service-asg for maps / dora / backpack-api / tico
-#   - RDS (single-AZ in dev)
-#   - public ALB  (HTTPS -> maps, HTTP -> redirect)
-#   - internal ALB (default -> dora, /reports/* -> backpack, /documents/* -> tico)
+# Dev has NO load balancers and NO ASGs. It is a SINGLE private EC2 instance
+# running both dora (:8000) and maps (:5173), reached over a VPN into the VPC.
+# Route 53 points straight at the instance's private IP and clients hit it
+# directly over HTTP. RDS (single-AZ) is the only other piece.
 
 data "terraform_remote_state" "shared" {
   backend = "s3"
@@ -20,75 +19,12 @@ locals {
   env  = var.env
   tags = { Project = "procal", Environment = var.env, ManagedBy = "terraform" }
 
-  # dev folds onto a single app subnet; prod spans both.
+  # dev folds onto a single app subnet.
   app_subnets = slice(local.s.private_app_subnet_ids, 0, var.app_subnet_count)
 }
 
 # ---------------------------------------------------------------------------
-# HTTP service ASGs.
-# ---------------------------------------------------------------------------
-module "maps" {
-  source              = "../../modules/service-asg"
-  env                 = local.env
-  service             = "maps"
-  vpc_id              = local.s.vpc_id
-  vpc_zone_identifier = local.app_subnets
-  security_group_ids  = [local.s.sg_maps_id]
-  instance_type       = var.services["maps"].instance_type
-  min_size            = var.services["maps"].min_size
-  max_size            = var.services["maps"].max_size
-  container_port      = 5173
-  health_check_path   = "/health"
-  tags                = local.tags
-}
-
-module "dora" {
-  source              = "../../modules/service-asg"
-  env                 = local.env
-  service             = "dora"
-  vpc_id              = local.s.vpc_id
-  vpc_zone_identifier = local.app_subnets
-  security_group_ids  = [local.s.sg_dora_id]
-  instance_type       = var.services["dora"].instance_type
-  min_size            = var.services["dora"].min_size
-  max_size            = var.services["dora"].max_size
-  container_port      = 8000
-  health_check_path   = "/health"
-  tags                = local.tags
-}
-
-module "backpack_api" {
-  source              = "../../modules/service-asg"
-  env                 = local.env
-  service             = "backpack-api"
-  vpc_id              = local.s.vpc_id
-  vpc_zone_identifier = local.app_subnets
-  security_group_ids  = [local.s.sg_backpack_api_id]
-  instance_type       = var.services["backpack-api"].instance_type
-  min_size            = var.services["backpack-api"].min_size
-  max_size            = var.services["backpack-api"].max_size
-  container_port      = 8000
-  health_check_path   = "/health"
-  tags                = local.tags
-}
-
-module "tico" {
-  source              = "../../modules/service-asg"
-  env                 = local.env
-  service             = "tico"
-  vpc_id              = local.s.vpc_id
-  vpc_zone_identifier = local.app_subnets
-  security_group_ids  = [local.s.sg_tico_id]
-  instance_type       = var.services["tico"].instance_type
-  min_size            = var.services["tico"].min_size
-  max_size            = var.services["tico"].max_size
-  container_port      = 8000
-  health_check_path   = "/health"
-  tags                = local.tags
-}
-
-# ---------------------------------------------------------------------------
-# RDS.
+# RDS (single-AZ in dev).
 # ---------------------------------------------------------------------------
 module "data" {
   source             = "../../modules/data"
@@ -103,219 +39,95 @@ module "data" {
 }
 
 # ---------------------------------------------------------------------------
-# Public ALB — internet-facing; HTTPS -> maps; HTTP -> redirect to 443.
+# Single dev box — runs dora (:8000) + maps (:5173). Private; reached over the
+# VPN into the VPC (so no public IP, no ALB). Its SG accepts those ports + SSH
+# only from within the VPC (where VPN clients land).
 # ---------------------------------------------------------------------------
-resource "aws_lb" "public" {
-  name               = "group5-procal-${local.env}-public-alb"
-  load_balancer_type = "application"
-  internal           = false
-  subnets            = local.s.public_subnet_ids
-  security_groups    = [local.s.sg_public_alb_id]
-  tags               = merge(local.tags, { Name = "group5-procal-${local.env}-public-alb" })
-}
-
-resource "aws_lb_listener" "public_http" {
-  load_balancer_arn = aws_lb.public.arn
-  port              = 80
-  protocol          = "HTTP"
-
-  default_action {
-    type = "redirect"
-    redirect {
-      port        = "443"
-      protocol    = "HTTPS"
-      status_code = "HTTP_301"
-    }
-  }
-}
-
-resource "aws_lb_listener" "public_https" {
-  load_balancer_arn = aws_lb.public.arn
-  port              = 443
-  protocol          = "HTTPS"
-  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
-  certificate_arn   = var.acm_certificate_arn
-
-  default_action {
-    type             = "forward"
-    target_group_arn = module.maps.target_group_arn
-  }
-}
-
-# ---------------------------------------------------------------------------
-# Dedicated public ALB for dora's direct API (diego iOS app) — its OWN
-# internet-facing ALB, separate from the maps public ALB. HTTPS -> dora;
-# HTTP -> redirect to 443. dora's existing target group belongs to the internal
-# ALB and a target group can only attach to one load balancer, so a second TG
-# (dora_public) fronts this ALB.
-# NOTE: this exposes dora directly to the internet — its /auth/* endpoints are
-# internet-facing. WAF rate-limiting on those is the recommended follow-up.
-# ---------------------------------------------------------------------------
-resource "aws_lb" "dora_api" {
-  name               = "group5-procal-${local.env}-dora-alb"
-  load_balancer_type = "application"
-  internal           = false
-  subnets            = local.s.public_subnet_ids
-  security_groups    = [local.s.sg_dora_alb_id]
-  tags               = merge(local.tags, { Name = "group5-procal-${local.env}-dora-alb" })
-}
-
-resource "aws_lb_target_group" "dora_public" {
-  name        = "group5-procal-${local.env}-dora-public"
-  port        = 8000
-  protocol    = "HTTP"
+resource "aws_security_group" "dev" {
+  name        = "group5-procal-dev-box-sg"
+  description = "Dev box: dora/maps/ssh from within the VPC (VPN clients)."
   vpc_id      = local.s.vpc_id
-  target_type = "instance"
-
-  health_check {
-    path                = "/health"
-    protocol            = "HTTP"
-    matcher             = "200"
-    interval            = 30
-    timeout             = 5
-    healthy_threshold   = 2
-    unhealthy_threshold = 3
-  }
-
-  deregistration_delay = 30
-
-  tags = merge(local.tags, { Name = "group5-procal-${local.env}-dora-public" })
+  tags        = merge(local.tags, { Name = "group5-procal-dev-box-sg" })
 }
 
-# Attach the dora ASG (managed inside the service-asg module) to the public TG.
-resource "aws_autoscaling_traffic_source_attachment" "dora_public" {
-  autoscaling_group_name = module.dora.asg_name
-
-  traffic_source {
-    identifier = aws_lb_target_group.dora_public.arn
-    type       = "elbv2"
-  }
+resource "aws_vpc_security_group_ingress_rule" "dev_dora" {
+  security_group_id = aws_security_group.dev.id
+  ip_protocol       = "tcp"
+  from_port         = 8000
+  to_port           = 8000
+  cidr_ipv4         = local.s.vpc_cidr
+  description       = "dora :8000 from within the VPC (VPN)"
 }
 
-resource "aws_lb_listener" "dora_api_http" {
-  load_balancer_arn = aws_lb.dora_api.arn
-  port              = 80
-  protocol          = "HTTP"
-
-  default_action {
-    type = "redirect"
-    redirect {
-      port        = "443"
-      protocol    = "HTTPS"
-      status_code = "HTTP_301"
-    }
-  }
+resource "aws_vpc_security_group_ingress_rule" "dev_maps" {
+  security_group_id = aws_security_group.dev.id
+  ip_protocol       = "tcp"
+  from_port         = 5173
+  to_port           = 5173
+  cidr_ipv4         = local.s.vpc_cidr
+  description       = "maps :5173 from within the VPC (VPN)"
 }
 
-resource "aws_lb_listener" "dora_api_https" {
-  load_balancer_arn = aws_lb.dora_api.arn
-  port              = 443
-  protocol          = "HTTPS"
-  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
-  certificate_arn   = var.api_certificate_arn
-
-  default_action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.dora_public.arn
-  }
+resource "aws_vpc_security_group_ingress_rule" "dev_ssh" {
+  security_group_id = aws_security_group.dev.id
+  ip_protocol       = "tcp"
+  from_port         = 22
+  to_port           = 22
+  cidr_ipv4         = local.s.vpc_cidr
+  description       = "SSH from within the VPC (VPN)"
 }
 
-# ---------------------------------------------------------------------------
-# Internal ALB — private; path-based: default -> dora, /reports/* -> backpack,
-# /documents/* -> tico.
-# ---------------------------------------------------------------------------
-resource "aws_lb" "internal" {
-  name               = "group5-procal-${local.env}-internal-alb"
-  load_balancer_type = "application"
-  internal           = true
-  subnets            = local.app_subnets
-  security_groups    = [local.s.sg_internal_alb_id]
-  tags               = merge(local.tags, { Name = "group5-procal-${local.env}-internal-alb" })
+resource "aws_vpc_security_group_egress_rule" "dev_all" {
+  security_group_id = aws_security_group.dev.id
+  ip_protocol       = "-1"
+  cidr_ipv4         = "0.0.0.0/0"
 }
 
-resource "aws_lb_listener" "internal" {
-  load_balancer_arn = aws_lb.internal.arn
-  port              = 8000
-  protocol          = "HTTP"
+resource "aws_instance" "dev" {
+  ami                         = var.dev_ami_id
+  instance_type               = var.dev_instance_type
+  subnet_id                   = local.app_subnets[0]
+  vpc_security_group_ids      = [aws_security_group.dev.id]
+  associate_public_ip_address = false
 
-  default_action {
-    type             = "forward"
-    target_group_arn = module.dora.target_group_arn
+  metadata_options {
+    http_tokens   = "required" # IMDSv2 only
+    http_endpoint = "enabled"
   }
+
+  tags = merge(local.tags, { Name = "group5-procal-dev-box" })
 }
 
-resource "aws_lb_listener_rule" "reports_to_backpack" {
-  listener_arn = aws_lb_listener.internal.arn
-  priority     = 10
-
-  action {
-    type             = "forward"
-    target_group_arn = module.backpack_api.target_group_arn
-  }
-
-  condition {
-    path_pattern {
-      values = ["/reports/*"]
-    }
-  }
-}
-
-resource "aws_lb_listener_rule" "documents_to_tico" {
-  listener_arn = aws_lb_listener.internal.arn
-  priority     = 20
-
-  action {
-    type             = "forward"
-    target_group_arn = module.tico.target_group_arn
-  }
-
-  condition {
-    path_pattern {
-      values = ["/documents/*"]
-    }
-  }
+# Let the dev box reach the (shared) RDS security group on :5432.
+resource "aws_vpc_security_group_ingress_rule" "rds_from_dev" {
+  security_group_id            = local.s.sg_rds_id
+  ip_protocol                  = "tcp"
+  from_port                    = 5432
+  to_port                      = 5432
+  referenced_security_group_id = aws_security_group.dev.id
+  description                  = "Postgres from the dev box"
 }
 
 # ---------------------------------------------------------------------------
-# DNS — public A/ALIAS -> public ALB; private ALIAS records -> internal ALB.
+# DNS — point the API hostname + private names straight at the box's private
+# IP. Resolvable everywhere, but only routable from inside the VPC / the VPN.
 # ---------------------------------------------------------------------------
-resource "aws_route53_record" "public_app" {
-  zone_id = local.s.public_zone_id
-  name    = local.s.public_zone_name
-  type    = "A"
-
-  alias {
-    name                   = aws_lb.public.dns_name
-    zone_id                = aws_lb.public.zone_id
-    evaluate_target_health = true
-  }
-}
-
-# Public ALIAS for the direct dora API hostname (diego iOS app) -> dedicated dora ALB.
-resource "aws_route53_record" "public_api" {
+resource "aws_route53_record" "api" {
   zone_id = local.s.public_zone_id
   name    = var.api_hostname
   type    = "A"
-
-  alias {
-    name                   = aws_lb.dora_api.dns_name
-    zone_id                = aws_lb.dora_api.zone_id
-    evaluate_target_health = true
-  }
+  ttl     = 300
+  records = [aws_instance.dev.private_ip]
 }
 
 resource "aws_route53_record" "internal" {
-  for_each = toset(["dora", "backpack", "tico", "grafana", "sonarqube"])
+  for_each = toset(["dora", "maps"])
 
   zone_id = local.s.private_zone_id
   name    = "${each.value}.${local.s.private_zone_name}"
   type    = "A"
-
-  alias {
-    name                   = aws_lb.internal.dns_name
-    zone_id                = aws_lb.internal.zone_id
-    evaluate_target_health = true
-  }
+  ttl     = 300
+  records = [aws_instance.dev.private_ip]
 }
 
 resource "aws_route53_record" "db_internal" {

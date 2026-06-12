@@ -7,7 +7,9 @@ variable "env" {
 # topic, plus its redrive maxReceiveCount.
 #
 # - boots-notifications : NOT SNS-subscribed (dora sends directly). subscribe=false
-# - backpack-events     : subscribed to procal-domain-events.        subscribe=true
+#
+# The procal-domain-events SNS topic currently has no subscriber; a future
+# satellite would add its own queue here with subscribe=true.
 variable "queues" {
   description = "Consumer queues to create (each gets a DLQ + redrive)."
   type = map(object({
@@ -17,7 +19,6 @@ variable "queues" {
   }))
   default = {
     "boots-notifications" = { subscribe = false }
-    "backpack-events"     = { subscribe = true }
   }
 }
 

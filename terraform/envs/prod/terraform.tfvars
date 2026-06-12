@@ -15,12 +15,10 @@ rds_allocated_storage = 100
 rds_master_password = "CHANGE_ME"
 
 # Larger instances. maps + dora floor at 2 (across both AZs, zero-downtime
-# rolling deploys); backpack-api + tico scale on demand from 1.
+# rolling deploys).
 services = {
-  "maps"         = { instance_type = "m5.large", min_size = 2, max_size = 4 }
-  "dora"         = { instance_type = "m5.large", min_size = 2, max_size = 4 }
-  "backpack-api" = { instance_type = "m5.large", min_size = 1, max_size = 3 }
-  "tico"         = { instance_type = "m5.large", min_size = 1, max_size = 3 }
+  "maps" = { instance_type = "m5.large", min_size = 2, max_size = 4 }
+  "dora" = { instance_type = "m5.large", min_size = 2, max_size = 4 }
 }
 
 # Dedicated dora API hostname (diego iOS app) — its own public ALB.

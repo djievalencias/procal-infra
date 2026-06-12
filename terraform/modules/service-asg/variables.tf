@@ -4,7 +4,7 @@ variable "env" {
 }
 
 variable "service" {
-  description = "Service name (maps | dora | backpack-api | tico | grafana | sonarqube)."
+  description = "Service name (maps | dora | grafana | sonarqube)."
   type        = string
 }
 

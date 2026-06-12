@@ -1,10 +1,10 @@
 # envs/prod — composition for the prod environment.
 #
 # Reads shared's network/sg/zone outputs via remote state, then stands up:
-#   - service-asg for maps / dora / backpack-api / tico (maps/dora min 2, both AZs)
+#   - service-asg for maps / dora (maps/dora min 2, both AZs)
 #   - RDS (Multi-AZ in prod)
 #   - public ALB  (HTTPS -> maps, HTTP -> redirect)
-#   - internal ALB (default -> dora, /reports/* -> backpack, /documents/* -> tico)
+#   - internal ALB (default -> dora)
 
 data "terraform_remote_state" "shared" {
   backend = "s3"
@@ -52,36 +52,6 @@ module "dora" {
   instance_type       = var.services["dora"].instance_type
   min_size            = var.services["dora"].min_size
   max_size            = var.services["dora"].max_size
-  container_port      = 8000
-  health_check_path   = "/health"
-  tags                = local.tags
-}
-
-module "backpack_api" {
-  source              = "../../modules/service-asg"
-  env                 = local.env
-  service             = "backpack-api"
-  vpc_id              = local.s.vpc_id
-  vpc_zone_identifier = local.app_subnets
-  security_group_ids  = [local.s.sg_backpack_api_id]
-  instance_type       = var.services["backpack-api"].instance_type
-  min_size            = var.services["backpack-api"].min_size
-  max_size            = var.services["backpack-api"].max_size
-  container_port      = 8000
-  health_check_path   = "/health"
-  tags                = local.tags
-}
-
-module "tico" {
-  source              = "../../modules/service-asg"
-  env                 = local.env
-  service             = "tico"
-  vpc_id              = local.s.vpc_id
-  vpc_zone_identifier = local.app_subnets
-  security_group_ids  = [local.s.sg_tico_id]
-  instance_type       = var.services["tico"].instance_type
-  min_size            = var.services["tico"].min_size
-  max_size            = var.services["tico"].max_size
   container_port      = 8000
   health_check_path   = "/health"
   tags                = local.tags
@@ -221,8 +191,7 @@ resource "aws_lb_listener" "dora_api_https" {
 }
 
 # ---------------------------------------------------------------------------
-# Internal ALB — private; path-based: default -> dora, /reports/* -> backpack,
-# /documents/* -> tico.
+# Internal ALB — private; default -> dora.
 # ---------------------------------------------------------------------------
 resource "aws_lb" "internal" {
   name               = "group5-procal-${local.env}-internal-alb"
@@ -241,38 +210,6 @@ resource "aws_lb_listener" "internal" {
   default_action {
     type             = "forward"
     target_group_arn = module.dora.target_group_arn
-  }
-}
-
-resource "aws_lb_listener_rule" "reports_to_backpack" {
-  listener_arn = aws_lb_listener.internal.arn
-  priority     = 10
-
-  action {
-    type             = "forward"
-    target_group_arn = module.backpack_api.target_group_arn
-  }
-
-  condition {
-    path_pattern {
-      values = ["/reports/*"]
-    }
-  }
-}
-
-resource "aws_lb_listener_rule" "documents_to_tico" {
-  listener_arn = aws_lb_listener.internal.arn
-  priority     = 20
-
-  action {
-    type             = "forward"
-    target_group_arn = module.tico.target_group_arn
-  }
-
-  condition {
-    path_pattern {
-      values = ["/documents/*"]
-    }
   }
 }
 
@@ -305,7 +242,7 @@ resource "aws_route53_record" "public_api" {
 }
 
 resource "aws_route53_record" "internal" {
-  for_each = toset(["dora", "backpack", "tico", "grafana", "sonarqube"])
+  for_each = toset(["dora", "grafana", "sonarqube"])
 
   zone_id = local.s.private_zone_id
   name    = "${each.value}.${local.s.private_zone_name}"

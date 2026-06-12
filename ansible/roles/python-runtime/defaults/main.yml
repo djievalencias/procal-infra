@@ -1,5 +1,5 @@
 ---
-# Python runtime for dora / backpack / tico (FastAPI + gunicorn/uvicorn).
+# Python runtime for dora (FastAPI + gunicorn/uvicorn).
 python_packages:
   - python3.12
   - python3.12-pip

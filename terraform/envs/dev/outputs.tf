@@ -1,16 +1,6 @@
-output "public_alb_dns" {
-  description = "Public ALB DNS name."
-  value       = aws_lb.public.dns_name
-}
-
-output "internal_alb_dns" {
-  description = "Internal ALB DNS name."
-  value       = aws_lb.internal.dns_name
-}
-
-output "dora_api_alb_dns" {
-  description = "Dedicated dora API ALB DNS name (the api_hostname ALIAS target)."
-  value       = aws_lb.dora_api.dns_name
+output "dev_instance_private_ip" {
+  description = "Private IP of the single dev box (dora + maps); the Route 53 A-record target."
+  value       = aws_instance.dev.private_ip
 }
 
 output "rds_endpoint" {

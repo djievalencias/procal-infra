@@ -48,16 +48,6 @@ output "sg_dora_alb_id" {
   description = "Dedicated dora public API ALB security group id."
 }
 
-output "sg_backpack_api_id" {
-  value       = aws_security_group.backpack_api.id
-  description = "backpack-api security group id."
-}
-
-output "sg_tico_id" {
-  value       = aws_security_group.tico.id
-  description = "tico security group id."
-}
-
 output "sg_rds_id" {
   value       = aws_security_group.rds.id
   description = "RDS security group id."

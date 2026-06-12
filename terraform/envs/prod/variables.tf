@@ -42,7 +42,7 @@ variable "rds_master_password" {
 
 # --- Per-service ASG config: instance type + min/max ---
 variable "services" {
-  description = "Per-service ASG settings (maps, dora, backpack-api, tico)."
+  description = "Per-service ASG settings (maps, dora)."
   type = map(object({
     instance_type = string
     min_size      = number

@@ -263,7 +263,7 @@ pipelines:
             # Default target env for baked images (override with a Bitbucket var).
             - export TARGET_ENV="${TARGET_ENV:-dev}"
             - |
-              for svc in maps dora backpack-api tico; do
+              for svc in maps dora; do
                 tpl="packer/${svc}.pkr.hcl"
                 echo "== packer build: $tpl =="
                 packer init "$tpl"

@@ -1,6 +1,6 @@
 # base.pkr.hcl — shared Packer configuration for all procal service AMIs.
 #
-# Every per-service template (dora/maps/backpack/tico.pkr.hcl) reuses the
+# Every per-service template (dora/maps.pkr.hcl) reuses the
 # variables, plugins, and the locals defined here. Images are Amazon Linux 2023
 # on x86_64, built over the SSM communicator (NOT ssh) so no inbound
 # port 22 or key pair is needed — the build instance is reached through SSM.

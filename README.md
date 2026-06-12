@@ -141,7 +141,7 @@ directly:
 
 ```
 custom: bake-amis  (manual)
-   │  packer init/validate/build  (per service: maps, dora, backpack-api, tico)
+   │  packer init/validate/build  (per service: maps, dora)
    │  -> golden x86_64 AMI + packer manifest (manifest-<svc>.json)
    ▼
 aws ssm put-parameter  /procal/<env>/ami/<service>  =  ami-xxxxxxxx

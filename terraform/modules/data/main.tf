@@ -1,7 +1,7 @@
 # modules/data — ONE Postgres RDS instance per env (database-per-service).
 #
 # NOTE: Terraform creates only the instance. The per-service logical databases
-# and roles (dora, backpack, sonarqube) are created by a POST-APPLY SQL /
+# and roles (dora, sonarqube) are created by a POST-APPLY SQL /
 # bootstrap step (run against the instance once it is up) — not by Terraform.
 # Multi-AZ is prod-only (var.multi_az); single-AZ in dev.
 
@@ -53,7 +53,7 @@ resource "aws_db_instance" "this" {
   username = var.master_username
   password = var.master_password
 
-  # Database-per-service: the logical DBs (dora/backpack/sonarqube) + roles are
+  # Database-per-service: the logical DBs (dora/sonarqube) + roles are
   # created by the post-apply SQL bootstrap step, so we do NOT set db_name here.
 
   backup_retention_period   = var.env == "prod" ? 14 : 7

@@ -206,10 +206,10 @@ resource "aws_vpc_security_group_egress_rule" "maps_all" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# Internal ALB: :8000 from maps and from tico (tico -> dora goes via internal ALB).
+# Internal ALB: :8000 from maps (maps -> dora goes via the internal ALB).
 resource "aws_security_group" "internal_alb" {
   name        = "${local.name}-sg-internal-alb"
-  description = "Internal ALB ingress from maps and tico."
+  description = "Internal ALB ingress from maps."
   vpc_id      = aws_vpc.this.id
   tags        = merge(local.tags, { Name = "${local.name}-sg-internal-alb" })
 }
@@ -223,22 +223,13 @@ resource "aws_vpc_security_group_ingress_rule" "internal_alb_from_maps" {
   description                  = "internal ALB :8000 from maps"
 }
 
-resource "aws_vpc_security_group_ingress_rule" "internal_alb_from_tico" {
-  security_group_id            = aws_security_group.internal_alb.id
-  ip_protocol                  = "tcp"
-  from_port                    = 8000
-  to_port                      = 8000
-  referenced_security_group_id = aws_security_group.tico.id
-  description                  = "internal ALB :8000 from tico (tico->dora)"
-}
-
 resource "aws_vpc_security_group_egress_rule" "internal_alb_all" {
   security_group_id = aws_security_group.internal_alb.id
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# dora / backpack-api / tico: :8000 from the internal ALB only.
+# dora: :8000 from the internal ALB only.
 resource "aws_security_group" "dora" {
   name        = "${local.name}-sg-dora"
   description = "dora ASG ingress from internal ALB."
@@ -306,54 +297,10 @@ resource "aws_vpc_security_group_egress_rule" "dora_all" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-resource "aws_security_group" "backpack_api" {
-  name        = "${local.name}-sg-backpack-api"
-  description = "backpack-api ASG ingress from internal ALB."
-  vpc_id      = aws_vpc.this.id
-  tags        = merge(local.tags, { Name = "${local.name}-sg-backpack-api" })
-}
-
-resource "aws_vpc_security_group_ingress_rule" "backpack_from_internal_alb" {
-  security_group_id            = aws_security_group.backpack_api.id
-  ip_protocol                  = "tcp"
-  from_port                    = 8000
-  to_port                      = 8000
-  referenced_security_group_id = aws_security_group.internal_alb.id
-  description                  = "backpack-api :8000 from internal ALB"
-}
-
-resource "aws_vpc_security_group_egress_rule" "backpack_all" {
-  security_group_id = aws_security_group.backpack_api.id
-  ip_protocol       = "-1"
-  cidr_ipv4         = "0.0.0.0/0"
-}
-
-resource "aws_security_group" "tico" {
-  name        = "${local.name}-sg-tico"
-  description = "tico ASG ingress from internal ALB."
-  vpc_id      = aws_vpc.this.id
-  tags        = merge(local.tags, { Name = "${local.name}-sg-tico" })
-}
-
-resource "aws_vpc_security_group_ingress_rule" "tico_from_internal_alb" {
-  security_group_id            = aws_security_group.tico.id
-  ip_protocol                  = "tcp"
-  from_port                    = 8000
-  to_port                      = 8000
-  referenced_security_group_id = aws_security_group.internal_alb.id
-  description                  = "tico :8000 from internal ALB"
-}
-
-resource "aws_vpc_security_group_egress_rule" "tico_all" {
-  security_group_id = aws_security_group.tico.id
-  ip_protocol       = "-1"
-  cidr_ipv4         = "0.0.0.0/0"
-}
-
-# RDS: :5432 from dora, backpack-api, and the projector Lambda SG.
+# RDS: :5432 from dora (and the projector Lambda SG, if/when added).
 resource "aws_security_group" "rds" {
   name        = "${local.name}-sg-rds"
-  description = "RDS ingress from dora, backpack-api, projector Lambda."
+  description = "RDS ingress from dora (and projector Lambda)."
   vpc_id      = aws_vpc.this.id
   tags        = merge(local.tags, { Name = "${local.name}-sg-rds" })
 }
@@ -365,15 +312,6 @@ resource "aws_vpc_security_group_ingress_rule" "rds_from_dora" {
   to_port                      = 5432
   referenced_security_group_id = aws_security_group.dora.id
   description                  = "Postgres from dora"
-}
-
-resource "aws_vpc_security_group_ingress_rule" "rds_from_backpack" {
-  security_group_id            = aws_security_group.rds.id
-  ip_protocol                  = "tcp"
-  from_port                    = 5432
-  to_port                      = 5432
-  referenced_security_group_id = aws_security_group.backpack_api.id
-  description                  = "Postgres from backpack-api"
 }
 
 resource "aws_vpc_security_group_egress_rule" "rds_all" {

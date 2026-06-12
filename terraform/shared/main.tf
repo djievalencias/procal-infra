@@ -111,11 +111,11 @@ resource "aws_route53_zone" "private" {
 
 # ---------------------------------------------------------------------------
 # Secrets Manager — shared entries. The JWT signing secret is stored ONCE
-# (dora issues; backpack/tico validate) to avoid drift. Per-service DB
+# (dora issues; other services validate) to avoid drift. Per-service DB
 # passwords + SMTP creds also live here. Values are managed out-of-band.
 # ---------------------------------------------------------------------------
 locals {
-  secrets = ["jwt-signing", "dora", "backpack", "boots", "sonarqube"]
+  secrets = ["jwt-signing", "dora", "boots", "sonarqube"]
 }
 
 resource "aws_secretsmanager_secret" "shared" {

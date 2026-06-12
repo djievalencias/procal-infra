@@ -40,14 +40,6 @@ output "sg_dora_alb_id" {
   value = module.network.sg_dora_alb_id
 }
 
-output "sg_backpack_api_id" {
-  value = module.network.sg_backpack_api_id
-}
-
-output "sg_tico_id" {
-  value = module.network.sg_tico_id
-}
-
 output "sg_rds_id" {
   value = module.network.sg_rds_id
 }
