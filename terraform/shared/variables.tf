@@ -1,15 +1,3 @@
-variable "public_zone_name" {
-  description = "Public hosted zone domain (internet-facing)."
-  type        = string
-  default     = "procal.devopsinstitute.id"
-}
-
-variable "private_zone_name" {
-  description = "Private hosted zone domain (in-VPC service discovery)."
-  type        = string
-  default     = "procal.internal"
-}
-
 # --- Bitbucket OIDC (passed through to modules/ci-oidc) ---
 variable "bitbucket_workspace_uuid" {
   description = "Bitbucket workspace UUID."

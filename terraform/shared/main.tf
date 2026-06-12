@@ -1,7 +1,9 @@
 # shared/ — the cross-env root: network + ci-oidc + sns-sqs + observability
-# bucket + Route53 zones + Secrets Manager + ops-tier ASGs (grafana, sonarqube).
+# bucket + Route53 zone references + Secrets Manager + shared IAM policies +
+# ops-tier ASGs (grafana, sonarqube).
 #
-# dev/prod consume the exported vpc/subnet/sg/zone ids via terraform_remote_state.
+# staging/prod consume the exported vpc/subnet/sg/zone ids + policy/secret arns
+# via terraform_remote_state.
 
 data "aws_caller_identity" "current" {}
 
@@ -13,7 +15,8 @@ locals {
 }
 
 # ---------------------------------------------------------------------------
-# Network (one shared VPC, 2 AZs, one NAT).
+# Network — references the shared learner VPC/IGW/NAT and provisions per-env
+# subnets/route-tables/SGs (staging + prod). Takes only `tags`.
 # ---------------------------------------------------------------------------
 module "network" {
   source = "../modules/network"
@@ -44,6 +47,68 @@ module "messaging" {
   source = "../modules/sns-sqs"
   env    = "shared"
   tags   = local.tags
+}
+
+# ---------------------------------------------------------------------------
+# Shared customer-managed IAM policies. AWS-managed attaches are denied in the
+# learner account, so the env roots attach these to their per-service instance
+# roles instead.
+# ---------------------------------------------------------------------------
+
+# SSM core: lets Session Manager + parameter reads work on the instances.
+resource "aws_iam_policy" "ssm_access" {
+  name        = "group5-procal-ssm-access-policy"
+  description = "SSM core access for procal instance roles (Session Manager + parameters)."
+  tags        = merge(local.tags, { Name = "group5-procal-ssm-access-policy" })
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "SsmCore"
+        Effect = "Allow"
+        Action = [
+          "ssm:UpdateInstanceInformation",
+          "ssm:GetParameter",
+          "ssm:GetParameters",
+          "ssm:GetParametersByPath",
+          "ssmmessages:CreateControlChannel",
+          "ssmmessages:CreateDataChannel",
+          "ssmmessages:OpenControlChannel",
+          "ssmmessages:OpenDataChannel",
+          "ec2messages:AcknowledgeMessage",
+          "ec2messages:DeleteMessage",
+          "ec2messages:FailMessage",
+          "ec2messages:GetEndpoint",
+          "ec2messages:GetMessages",
+          "ec2messages:SendReply"
+        ]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
+# Artifacts: read-only access to the build-artifacts bucket (instance pulls).
+resource "aws_iam_policy" "artifacts" {
+  name        = "group5-procal-artifacts-policy"
+  description = "Read-only access to the group5-procal-artifacts bucket for instance roles."
+  tags        = merge(local.tags, { Name = "group5-procal-artifacts-policy" })
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "ArtifactsRead"
+        Effect = "Allow"
+        Action = ["s3:GetObject", "s3:ListBucket"]
+        Resource = [
+          "arn:aws:s3:::group5-procal-artifacts",
+          "arn:aws:s3:::group5-procal-artifacts/*"
+        ]
+      }
+    ]
+  })
 }
 
 # ---------------------------------------------------------------------------
@@ -92,57 +157,59 @@ resource "aws_s3_bucket_lifecycle_configuration" "observability" {
 }
 
 # ---------------------------------------------------------------------------
-# Route 53 — public + private hosted zones.
+# Route 53 — existing hosted zones are REFERENCED (data sources), never created.
+# Public:  devopsinstitute.id, procal.devopsinstitute.id
+# Private: private.devopsinstitute.id, dora.procal.devopsinstitute.id
 # ---------------------------------------------------------------------------
-resource "aws_route53_zone" "public" {
-  name = var.public_zone_name
-  tags = merge(local.tags, { Name = var.public_zone_name })
+data "aws_route53_zone" "public" {
+  name         = "devopsinstitute.id"
+  private_zone = false
 }
 
-resource "aws_route53_zone" "private" {
-  name = var.private_zone_name
-
-  vpc {
-    vpc_id = module.network.vpc_id
-  }
-
-  tags = merge(local.tags, { Name = var.private_zone_name })
+data "aws_route53_zone" "procal" {
+  name         = "procal.devopsinstitute.id"
+  private_zone = false
 }
 
-# ---------------------------------------------------------------------------
-# Secrets Manager — shared entries. The JWT signing secret is stored ONCE
-# (dora issues; other services validate) to avoid drift. Per-service DB
-# passwords + SMTP creds also live here. Values are managed out-of-band.
-# ---------------------------------------------------------------------------
-locals {
-  secrets = ["jwt-signing", "dora", "boots", "sonarqube"]
+data "aws_route53_zone" "private" {
+  name         = "private.devopsinstitute.id"
+  private_zone = true
 }
 
-resource "aws_secretsmanager_secret" "shared" {
-  for_each = toset(local.secrets)
-  name     = "mentor-${each.value}-tsim-sm-1"
-  tags     = merge(local.tags, { Service = each.value })
+data "aws_route53_zone" "dora_private" {
+  name         = "dora.procal.devopsinstitute.id"
+  private_zone = true
 }
 
 # ---------------------------------------------------------------------------
-# Ops-tier SG (grafana + sonarqube): :3000 / :9000 from the internal ALB.
-# Reached over the internal ALB via the private zone (grafana.procal.internal,
-# sonarqube.procal.internal).
+# Secrets Manager — per-env RDS credentials. Values are managed out-of-band;
+# the env roots' instance roles read these via group5-procal-${env}-secret-
+# manager-policy. Names match the Confluence design.
+# ---------------------------------------------------------------------------
+resource "aws_secretsmanager_secret" "rds" {
+  for_each = toset(["staging", "prod"])
+  name     = "group5-procal-${each.key}-rds-sm"
+  tags     = merge(local.tags, { Name = "group5-procal-${each.key}-rds-sm", Environment = each.key })
+}
+
+# ---------------------------------------------------------------------------
+# Ops-tier SG (grafana + sonarqube): :3000 / :9000 reachable from within the
+# VPC (the old internal-ALB SG no longer exists; scope ingress to the VPC CIDR).
 # ---------------------------------------------------------------------------
 resource "aws_security_group" "ops" {
   name        = "group5-procal-sg-ops"
-  description = "Ops-tier (grafana, sonarqube) ingress from internal ALB."
+  description = "Ops-tier (grafana, sonarqube) ingress from within the VPC."
   vpc_id      = module.network.vpc_id
   tags        = merge(local.tags, { Name = "group5-procal-sg-ops" })
 }
 
-resource "aws_vpc_security_group_ingress_rule" "ops_from_internal_alb" {
-  security_group_id            = aws_security_group.ops.id
-  ip_protocol                  = "tcp"
-  from_port                    = 1024
-  to_port                      = 65535
-  referenced_security_group_id = module.network.sg_internal_alb_id
-  description                  = "Ops services from internal ALB"
+resource "aws_vpc_security_group_ingress_rule" "ops_from_vpc" {
+  security_group_id = aws_security_group.ops.id
+  ip_protocol       = "tcp"
+  from_port         = 1024
+  to_port           = 65535
+  cidr_ipv4         = module.network.vpc_cidr
+  description       = "Ops services from within the VPC"
 }
 
 resource "aws_vpc_security_group_egress_rule" "ops_all" {
@@ -161,7 +228,7 @@ module "grafana" {
   env                 = "shared"
   service             = "grafana"
   vpc_id              = module.network.vpc_id
-  vpc_zone_identifier = module.network.private_app_subnet_ids
+  vpc_zone_identifier = module.network.prod_private_subnet_ids
   security_group_ids  = [aws_security_group.ops.id]
   instance_type       = var.ops_instance_type
   min_size            = 1
@@ -178,7 +245,7 @@ module "sonarqube" {
   env                 = "shared"
   service             = "sonarqube"
   vpc_id              = module.network.vpc_id
-  vpc_zone_identifier = module.network.private_app_subnet_ids
+  vpc_zone_identifier = module.network.prod_private_subnet_ids
   security_group_ids  = [aws_security_group.ops.id]
   instance_type       = var.ops_instance_type
   min_size            = 1

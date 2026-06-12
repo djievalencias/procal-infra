@@ -1,31 +1,19 @@
-variable "vpc_cidr" {
-  description = "CIDR block for the shared VPC."
+variable "vpc_id" {
+  description = "ID of the shared learner VPC to reference (NOT create)."
   type        = string
-  default     = "10.20.0.0/16"
+  default     = "vpc-0a88d76ecbe3bd0ac"
 }
 
-variable "azs" {
-  description = "The two availability zones to span."
-  type        = list(string)
-  default     = ["ap-southeast-3a", "ap-southeast-3b"]
+variable "nat_gateway_id" {
+  description = "ID of the shared NAT gateway used by the private route tables."
+  type        = string
+  default     = "nat-043adccf5f5b83237"
 }
 
-variable "public_subnet_cidrs" {
-  description = "Public subnet CIDRs, one per AZ (ALB + NAT + IGW)."
-  type        = list(string)
-  default     = ["10.20.0.0/24", "10.20.1.0/24"]
-}
-
-variable "private_app_subnet_cidrs" {
-  description = "Private app subnet CIDRs, one per AZ (EC2 ASGs, internal ALB, projector Lambda ENIs)."
-  type        = list(string)
-  default     = ["10.20.10.0/24", "10.20.11.0/24"]
-}
-
-variable "private_data_subnet_cidrs" {
-  description = "Private data subnet CIDRs, one per AZ (RDS subnet group)."
-  type        = list(string)
-  default     = ["10.20.20.0/24", "10.20.21.0/24"]
+variable "staging_vpn_cidr" {
+  description = "VPN client CIDR allowed to reach staging (and SSH on both envs)."
+  type        = string
+  default     = "172.31.235.191/32"
 }
 
 variable "tags" {

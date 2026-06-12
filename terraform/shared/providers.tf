@@ -7,7 +7,8 @@ provider "aws" {
       Group       = "5"
       Terraform   = "true"
       Owner       = var.owner
-      Environment = "shared"
+      Environment = "all"
+      Project     = "procal"
     }
   }
 }
