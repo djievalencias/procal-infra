@@ -9,8 +9,8 @@ terraform {
   }
 
   backend "s3" {
-    # Bucket created by bootstrap/ (procal-tfstate-<acct>). Set via -backend-config
-    # or fill in after bootstrap: bucket = "group5-procal-tfstate-<acct>".
+    # Bucket created by bootstrap/ (terraform/bootstrap creates group5-procal-bucket).
+    bucket       = "group5-procal-bucket"
     key          = "procal/shared/terraform.tfstate"
     region       = "ap-southeast-3"
     encrypt      = true

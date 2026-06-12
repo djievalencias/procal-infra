@@ -13,7 +13,7 @@ locals {
     Service   = "ci"
     ManagedBy = "terraform"
   })
-  state_bucket = "group5-procal-tfstate-${data.aws_caller_identity.current.account_id}"
+  state_bucket = "group5-procal-bucket"
 
   # Mandatory permissions boundary on the Learners account (CreateRole is denied
   # without it). Built from the caller's account id so it's account-agnostic.
@@ -268,7 +268,19 @@ data "aws_iam_policy_document" "app_deploy" {
     sid       = "SsmGetParameter"
     effect    = "Allow"
     actions   = ["ssm:GetParameter", "ssm:GetParameters"]
-    resources = ["arn:aws:ssm:*:${data.aws_caller_identity.current.account_id}:parameter/procal/*"]
+    resources = ["arn:aws:ssm:*:${data.aws_caller_identity.current.account_id}:parameter/group5-procal/*"]
+  }
+
+  # boots ships as an SQS-triggered Lambda (ADR 0006), not an EC2/SSM rollout —
+  # its deploy role updates the function code instead. Emitted for boots only.
+  dynamic "statement" {
+    for_each = each.key == "boots" ? [1] : []
+    content {
+      sid       = "LambdaUpdate"
+      effect    = "Allow"
+      actions   = ["lambda:UpdateFunctionCode", "lambda:UpdateFunctionConfiguration", "lambda:GetFunction"]
+      resources = ["arn:aws:lambda:*:${data.aws_caller_identity.current.account_id}:function:group5-procal-*-boots"]
+    }
   }
 }
 
