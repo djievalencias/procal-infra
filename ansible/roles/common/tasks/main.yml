@@ -35,5 +35,21 @@
     - releases
     - shared
 
+- name: Create /opt/procal for shared deploy tooling
+  ansible.builtin.file:
+    path: /opt/procal
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the pull-and-restart rollout script (invoked by the app pipelines via SSM)
+  ansible.builtin.copy:
+    src: pull-and-restart.sh
+    dest: /opt/procal/pull-and-restart.sh
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Install the Alloy observability agent
   ansible.builtin.include_tasks: alloy.yml

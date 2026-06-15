@@ -1,5 +1,5 @@
 ---
-# dora — FastAPI system of record, gunicorn + uvicorn workers on :8000.
+# dora — FastAPI system of record, uvicorn on :8000.
 common_service_user: "dora"
 common_service_group: "dora"
 
@@ -7,12 +7,15 @@ dora_port: 8000
 dora_workers: 2
 dora_app_dir: "/opt/dora/current"
 dora_venv: "/opt/dora/shared/venv"
-# gunicorn with the uvicorn worker class, app entrypoint app.main:app.
+# Run uvicorn directly — it is the vendored server (requirements.txt pins
+# uvicorn[standard], NOT gunicorn). The venv supplies only the interpreter; the
+# app + its deps resolve from the release's vendor/ via PYTHONPATH (set in the
+# unit). Entrypoint app.main:app.
 dora_exec: >-
-  {{ dora_venv }}/bin/gunicorn app.main:app
-  --worker-class uvicorn.workers.UvicornWorker
+  {{ dora_venv }}/bin/python -m uvicorn app.main:app
+  --host 0.0.0.0
+  --port {{ dora_port }}
   --workers {{ dora_workers }}
-  --bind 0.0.0.0:{{ dora_port }}
 
 # Connective env placeholders (rendered from SSM at deploy time).
 dora_app_env: "staging"

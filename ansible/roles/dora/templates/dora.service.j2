@@ -1,6 +1,6 @@
 # {{ ansible_managed }}
 [Unit]
-Description=dora — FastAPI system of record (gunicorn + uvicorn)
+Description=dora — FastAPI system of record (uvicorn)
 After=network-online.target
 Wants=network-online.target
 
@@ -10,6 +10,10 @@ User={{ common_service_user }}
 Group={{ common_service_group }}
 WorkingDirectory={{ dora_app_dir }}
 EnvironmentFile=/opt/dora/shared/dora.env
+# App + deps are delivered to /opt/dora/releases/<sha> (current -> release) with
+# third-party packages under vendor/ (pip install -t). Put vendor/ on the path so
+# uvicorn and the app's imports resolve without a site-packages install.
+Environment=PYTHONPATH={{ dora_app_dir }}/vendor
 ExecStart={{ dora_exec }}
 Restart=always
 RestartSec=5

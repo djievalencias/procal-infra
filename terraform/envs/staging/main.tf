@@ -126,7 +126,10 @@ resource "aws_instance" "maps" {
     http_endpoint = "enabled"
   }
 
-  tags = merge(local.tags, { Name = "group5-procal-${local.env}-maps-ec2" })
+  # service/env are the lowercase tags the deploy pipeline's `ssm send-command
+  # --targets` matches on (prod gets these from the service-asg module; staging
+  # sets them here). Without them the staging deploy matches zero instances.
+  tags = merge(local.tags, { Name = "group5-procal-${local.env}-maps-ec2", service = "maps", env = local.env })
 }
 
 # ---------------------------------------------------------------------------
@@ -146,7 +149,8 @@ resource "aws_instance" "dora" {
     http_endpoint = "enabled"
   }
 
-  tags = merge(local.tags, { Name = "group5-procal-${local.env}-dora-ec2" })
+  # service/env: SSM deploy-targeting tags (see the maps instance above).
+  tags = merge(local.tags, { Name = "group5-procal-${local.env}-dora-ec2", service = "dora", env = local.env })
 }
 
 # ---------------------------------------------------------------------------

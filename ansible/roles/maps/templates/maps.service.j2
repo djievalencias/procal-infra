@@ -14,7 +14,9 @@ ExecStart={{ maps_exec }}
 Restart=always
 RestartSec=5
 # App code is delivered to /opt/maps/releases/<sha> by SSM; current -> release.
-ExecStartPre=/usr/bin/test -x {{ maps_app_dir }}/server.js
+# Next's standalone server.js is a plain 0644 file (node runs it; it is not +x),
+# so gate on existence, not the execute bit.
+ExecStartPre=/usr/bin/test -f {{ maps_app_dir }}/server.js
 
 [Install]
 WantedBy=multi-user.target
