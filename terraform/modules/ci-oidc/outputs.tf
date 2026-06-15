@@ -1,6 +1,6 @@
 output "oidc_provider_arn" {
-  description = "ARN of the Bitbucket IAM OIDC identity provider."
-  value       = aws_iam_openid_connect_provider.bitbucket.arn
+  description = "ARN of the (pre-existing) Bitbucket IAM OIDC provider the roles trust."
+  value       = local.bitbucket_provider_arn
 }
 
 output "plan_role_arn" {

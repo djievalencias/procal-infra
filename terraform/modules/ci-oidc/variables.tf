@@ -14,11 +14,6 @@ variable "bitbucket_oidc_audience" {
   type        = string
 }
 
-variable "bitbucket_oidc_thumbprints" {
-  description = "TLS thumbprints for the Bitbucket OIDC issuer."
-  type        = list(string)
-}
-
 variable "infra_repo_uuid" {
   description = "Bitbucket UUID of the procal-infra repository (curly-brace form), trusted for plan/apply roles."
   type        = string

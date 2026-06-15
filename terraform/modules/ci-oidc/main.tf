@@ -1,5 +1,8 @@
 # modules/ci-oidc — Bitbucket OIDC trust (no stored keys):
-#   - IAM OIDC identity provider for the Bitbucket workspace
+#   - reuses the account's EXISTING Bitbucket OIDC provider (we can neither create
+#     it — iam:CreateOpenIDConnectProvider is denied — nor data-source it —
+#     iam:GetOpenIDConnectProvider is denied; it already exists for the shared
+#     `academytools` workspace, so we reference it by constructed ARN string)
 #   - procal-infra-plan  (read + Terraform state RW)
 #   - procal-infra-apply (broad provisioning), trusted only from main
 #   - procal-build-artifacts S3 bucket
@@ -18,13 +21,12 @@ locals {
   # Mandatory permissions boundary on the Learners account (CreateRole is denied
   # without it). Built from the caller's account id so it's account-agnostic.
   boundary_arn = var.permissions_boundary_name == "" ? null : "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.permissions_boundary_name}"
-}
 
-resource "aws_iam_openid_connect_provider" "bitbucket" {
-  url             = var.bitbucket_oidc_issuer
-  client_id_list  = [var.bitbucket_oidc_audience]
-  thumbprint_list = var.bitbucket_oidc_thumbprints
-  tags            = local.tags
+  # ARN of the pre-existing Bitbucket OIDC provider. Built from the issuer (scheme
+  # stripped) + caller account id — an IAM role trust policy only needs the ARN
+  # string, not a managed resource or a Get. This is why no thumbprint is needed
+  # here: we are not registering the provider, only trusting it.
+  bitbucket_provider_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/${replace(var.bitbucket_oidc_issuer, "https://", "")}"
 }
 
 # Reusable web-identity trust policy scoped to a repo (and optionally branch).
@@ -40,7 +42,7 @@ data "aws_iam_policy_document" "trust" {
 
     principals {
       type        = "Federated"
-      identifiers = [aws_iam_openid_connect_provider.bitbucket.arn]
+      identifiers = [local.bitbucket_provider_arn]
     }
 
     condition {
@@ -129,10 +131,18 @@ data "aws_iam_policy_document" "state_rw" {
   }
 }
 
-resource "aws_iam_role_policy" "plan_state_rw" {
-  name   = "tf-state-rw"
-  role   = aws_iam_role.plan.id
+# Shared customer-managed state-bucket RW policy. Identical for plan + apply, so
+# it's defined once and attached to both (DRY + consistent with the other roles'
+# customer-managed policies; AWS-managed attaches are denied here anyway).
+resource "aws_iam_policy" "state_rw" {
+  name   = "group5-procal-infra-state-rw"
   policy = data.aws_iam_policy_document.state_rw.json
+  tags   = local.tags
+}
+
+resource "aws_iam_role_policy_attachment" "plan_state_rw" {
+  role       = aws_iam_role.plan.name
+  policy_arn = aws_iam_policy.state_rw.arn
 }
 
 # ---------------------------------------------------------------------------
@@ -175,10 +185,9 @@ resource "aws_iam_role_policy_attachment" "apply_provision" {
   policy_arn = aws_iam_policy.apply_provision.arn
 }
 
-resource "aws_iam_role_policy" "apply_state_rw" {
-  name   = "tf-state-rw"
-  role   = aws_iam_role.apply.id
-  policy = data.aws_iam_policy_document.state_rw.json
+resource "aws_iam_role_policy_attachment" "apply_state_rw" {
+  role       = aws_iam_role.apply.name
+  policy_arn = aws_iam_policy.state_rw.arn
 }
 
 # ---------------------------------------------------------------------------
@@ -230,7 +239,7 @@ data "aws_iam_policy_document" "app_trust" {
 
     principals {
       type        = "Federated"
-      identifiers = [aws_iam_openid_connect_provider.bitbucket.arn]
+      identifiers = [local.bitbucket_provider_arn]
     }
 
     condition {
@@ -292,9 +301,15 @@ resource "aws_iam_role" "app_deploy" {
   tags                 = merge(local.tags, { Service = each.key })
 }
 
-resource "aws_iam_role_policy" "app_deploy" {
+resource "aws_iam_policy" "app_deploy" {
   for_each = var.app_repos
-  name     = "deploy"
-  role     = aws_iam_role.app_deploy[each.key].id
+  name     = "group5-procal-deploy-${each.key}-policy"
   policy   = data.aws_iam_policy_document.app_deploy[each.key].json
+  tags     = merge(local.tags, { Service = each.key })
+}
+
+resource "aws_iam_role_policy_attachment" "app_deploy" {
+  for_each   = var.app_repos
+  role       = aws_iam_role.app_deploy[each.key].name
+  policy_arn = aws_iam_policy.app_deploy[each.key].arn
 }

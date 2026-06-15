@@ -4,16 +4,15 @@
 #   the API: GET /2.0/workspaces/<ws> and /2.0/repositories/<ws>/<repo>), keep
 #   the curly braces.
 # OIDC issuer + audience: Workspace settings → OpenID Connect.
-# Thumbprint: the TLS cert thumbprint of the OIDC issuer host —
-#   echo | openssl s_client -servername api.bitbucket.org -connect api.bitbucket.org:443 2>/dev/null \
-#     | openssl x509 -fingerprint -sha1 -noout | sed 's/.*=//;s/://g'
-#   (AWS often validates well-known issuers against its own trust store, but the
-#   module requires a non-empty list.)
+#   NOTE: this account ALREADY has a Bitbucket OIDC provider for the shared
+#   `academytools` workspace. The module trusts it by constructed ARN — it does
+#   NOT create or read the provider (iam:Create/Get OpenIDConnectProvider are
+#   denied here) — so NO thumbprint is required. The issuer below MUST match that
+#   existing provider's URL exactly (the `academytools` slug form works today).
 
 bitbucket_workspace_uuid = "{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}"
-bitbucket_oidc_issuer    = "https://api.bitbucket.org/2.0/workspaces/<workspace>/pipelines-config/identity/oidc"
-bitbucket_oidc_audience  = "ari:cloud:bitbucket::workspace/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-bitbucket_oidc_thumbprints = ["a031c46782e6e6c662c2c87c76da9aa62ccabd8e"]
+bitbucket_oidc_issuer    = "https://api.bitbucket.org/2.0/workspaces/academytools/pipelines-config/identity/oidc"
+bitbucket_oidc_audience  = "ari:cloud:bitbucket::workspace/6d288f12-5a2f-4c25-8dbb-f612c90ee6e1"
 
 # procal-infra-learner-5 repo UUID — trusted for the plan/apply roles.
 infra_repo_uuid = "{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}"

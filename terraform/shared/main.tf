@@ -29,13 +29,12 @@ module "network" {
 module "ci_oidc" {
   source = "../modules/ci-oidc"
 
-  bitbucket_workspace_uuid   = var.bitbucket_workspace_uuid
-  bitbucket_oidc_issuer      = var.bitbucket_oidc_issuer
-  bitbucket_oidc_audience    = var.bitbucket_oidc_audience
-  bitbucket_oidc_thumbprints = var.bitbucket_oidc_thumbprints
-  infra_repo_uuid            = var.infra_repo_uuid
-  app_repos                  = var.app_repos
-  tags                       = local.tags
+  bitbucket_workspace_uuid = var.bitbucket_workspace_uuid
+  bitbucket_oidc_issuer    = var.bitbucket_oidc_issuer
+  bitbucket_oidc_audience  = var.bitbucket_oidc_audience
+  infra_repo_uuid          = var.infra_repo_uuid
+  app_repos                = var.app_repos
+  tags                     = local.tags
 }
 
 # ---------------------------------------------------------------------------
