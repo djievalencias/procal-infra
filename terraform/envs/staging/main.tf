@@ -62,7 +62,9 @@ resource "aws_iam_policy" "sqs" {
           "sqs:DeleteMessage",
           "sqs:GetQueueAttributes",
         ]
-        Resource = "arn:aws:sqs:*:*:group5-procal-${local.env}-boots-notifications*"
+        # The boots queue is the SHARED event backbone (messaging module runs with
+        # env="shared"), so it is group5-procal-shared-boots-notifications — not per-env.
+        Resource = "arn:aws:sqs:*:*:group5-procal-shared-boots-notifications*"
       }
     ]
   })
@@ -118,7 +120,7 @@ resource "aws_instance" "maps" {
   subnet_id                   = local.s.staging_private_subnet_ids[0]
   vpc_security_group_ids      = [local.s.sg_staging_maps_id]
   associate_public_ip_address = false
-  key_name                    = "Group8-aform-sherly-key"
+  key_name                    = "Group2-aform-dedrick-keypair"
   iam_instance_profile        = module.instance_iam["maps"].instance_profile_name
 
   metadata_options {
@@ -141,7 +143,7 @@ resource "aws_instance" "dora" {
   subnet_id                   = local.s.staging_private_subnet_ids[0]
   vpc_security_group_ids      = [local.s.sg_staging_dora_id]
   associate_public_ip_address = false
-  key_name                    = "Group8-aform-sherly-key"
+  key_name                    = "Group2-aform-dedrick-keypair"
   iam_instance_profile        = module.instance_iam["dora"].instance_profile_name
 
   metadata_options {
@@ -164,7 +166,6 @@ module "data" {
   instance_class     = var.rds_instance_class
   multi_az           = false
   allocated_storage  = var.rds_allocated_storage
-  master_password    = var.rds_master_password
   tags               = local.tags
 }
 

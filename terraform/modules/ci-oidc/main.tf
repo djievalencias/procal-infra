@@ -69,7 +69,7 @@ data "aws_iam_policy_document" "trust" {
 # procal-infra-plan: read everything + read/write Terraform state.
 # ---------------------------------------------------------------------------
 resource "aws_iam_role" "plan" {
-  name                 = "group5-procal-infra-plan"
+  name                 = "group5-procal-infra-plan-role"
   assume_role_policy   = data.aws_iam_policy_document.trust["plan"].json
   permissions_boundary = local.boundary_arn
   tags                 = local.tags
@@ -149,7 +149,7 @@ resource "aws_iam_role_policy_attachment" "plan_state_rw" {
 # procal-infra-apply: broad provisioning (apply Terraform). main only.
 # ---------------------------------------------------------------------------
 resource "aws_iam_role" "apply" {
-  name                 = "group5-procal-infra-apply"
+  name                 = "group5-procal-infra-apply-role"
   assume_role_policy   = data.aws_iam_policy_document.trust["apply"].json
   permissions_boundary = local.boundary_arn
   tags                 = local.tags
@@ -295,7 +295,7 @@ data "aws_iam_policy_document" "app_deploy" {
 
 resource "aws_iam_role" "app_deploy" {
   for_each             = var.app_repos
-  name                 = "group5-procal-deploy-${each.key}"
+  name                 = "group5-procal-deploy-${each.key}-role"
   assume_role_policy   = data.aws_iam_policy_document.app_trust[each.key].json
   permissions_boundary = local.boundary_arn
   tags                 = merge(local.tags, { Service = each.key })

@@ -17,3 +17,8 @@ output "db_subnet_group_name" {
   description = "DB subnet group name."
   value       = aws_db_subnet_group.this.name
 }
+
+output "master_user_secret_arn" {
+  description = "ARN of the RDS-managed master-credentials secret (read by the post-apply bootstrap)."
+  value       = aws_db_instance.this.master_user_secret[0].secret_arn
+}

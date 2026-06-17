@@ -21,11 +21,9 @@ variable "rds_allocated_storage" {
   default     = 20
 }
 
-variable "rds_master_password" {
-  description = "RDS master password (wire from Secrets Manager / TF_VAR in CI)."
-  type        = string
-  sensitive   = true
-}
+# Master password is RDS-managed (manage_master_user_password in modules/data) —
+# no var, no TF_VAR, never in state. The app's per-service DB role password lives
+# in the group5-procal-<env>-rds-sm secret (populated out-of-band).
 
 # --- Per-service ASG config: instance type + min/max ---
 variable "services" {

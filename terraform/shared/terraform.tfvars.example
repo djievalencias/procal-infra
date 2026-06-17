@@ -25,7 +25,8 @@ app_repos = {
   boots = "{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}"
 }
 
-# Optional sizing overrides (defaults: t3.large ops, t3.medium runner, 20 GiB sonar):
-# ops_instance_type          = "t3.large"
+# Optional sizing overrides (defaults: t3.medium ops, t3.medium runner, 20 GiB sonar):
+# (t3.medium is the Learners-account ceiling — LearnerDenyPolicy-Ch1)
+# ops_instance_type          = "t3.medium"
 # ci_runner_instance_type    = "t3.medium"
 # sonarqube_data_volume_size = 20

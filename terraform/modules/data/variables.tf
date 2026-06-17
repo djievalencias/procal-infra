@@ -49,11 +49,7 @@ variable "master_username" {
   default     = "procal"
 }
 
-variable "master_password" {
-  description = "Master DB password (from Secrets Manager in the env composition)."
-  type        = string
-  sensitive   = true
-}
+# Master password is RDS-managed (manage_master_user_password) — no var needed.
 
 variable "tags" {
   description = "Base tags."

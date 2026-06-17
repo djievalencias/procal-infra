@@ -10,7 +10,7 @@ source "amazon-ebs" "dora" {
   # SSM communicator — no inbound SSH, no key pair. The build instance gets an
   # IAM instance profile that allows SSM (AmazonSSMManagedInstanceCore).
   communicator         = "ssm"
-  iam_instance_profile = "procal-packer-build"
+  iam_instance_profile = "group5-procal-packer-build-role"
 
   ami_name        = "procal-${var.env}-dora-${local.timestamp}"
   ami_description = "procal dora — AL2023 x86_64, Python runtime + Alloy + systemd"

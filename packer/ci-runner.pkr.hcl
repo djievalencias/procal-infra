@@ -8,7 +8,7 @@ source "amazon-ebs" "ci-runner" {
   ssh_username  = var.ssh_username
 
   communicator         = "ssm"
-  iam_instance_profile = "procal-packer-build"
+  iam_instance_profile = "group5-procal-packer-build-role"
 
   ami_name        = "procal-${var.env}-ci-runner-${local.timestamp}"
   ami_description = "procal ci-runner — AL2023 x86_64, Bitbucket shell runner + sonar-scanner + Alloy"

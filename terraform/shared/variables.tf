@@ -31,9 +31,9 @@ variable "app_repos" {
 
 # --- Ops-tier instance sizing ---
 variable "ops_instance_type" {
-  description = "Instance type for the ops-tier instances (grafana, sonarqube)."
+  description = "Instance type for the ops-tier instances (grafana, sonarqube). NOTE: the Learners account caps RunInstances at t3.medium (LearnerDenyPolicy-Ch1) — do not raise above t3.medium."
   type        = string
-  default     = "t3.large"
+  default     = "t3.medium"
 }
 
 variable "ci_runner_instance_type" {

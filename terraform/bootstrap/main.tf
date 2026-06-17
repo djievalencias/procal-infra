@@ -132,7 +132,7 @@ resource "aws_iam_policy" "packer_ssm" {
 }
 
 resource "aws_iam_role" "packer_build" {
-  name                 = "procal-packer-build"
+  name                 = "group5-procal-packer-build-role"
   permissions_boundary = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.permissions_boundary_name}"
 
   assume_role_policy = jsonencode({
@@ -146,7 +146,7 @@ resource "aws_iam_role" "packer_build" {
     ]
   })
 
-  tags = { Name = "procal-packer-build" }
+  tags = { Name = "group5-procal-packer-build-role" }
 }
 
 resource "aws_iam_role_policy_attachment" "packer_ssm" {
@@ -155,9 +155,9 @@ resource "aws_iam_role_policy_attachment" "packer_ssm" {
 }
 
 resource "aws_iam_instance_profile" "packer_build" {
-  name = "procal-packer-build"
+  name = "group5-procal-packer-build-role"
   role = aws_iam_role.packer_build.name
-  tags = { Name = "procal-packer-build" }
+  tags = { Name = "group5-procal-packer-build-role" }
 }
 
 output "packer_instance_profile" {

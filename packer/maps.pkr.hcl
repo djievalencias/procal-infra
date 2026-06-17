@@ -8,7 +8,7 @@ source "amazon-ebs" "maps" {
   ssh_username  = var.ssh_username
 
   communicator         = "ssm"
-  iam_instance_profile = "procal-packer-build"
+  iam_instance_profile = "group5-procal-packer-build-role"
 
   ami_name        = "procal-${var.env}-maps-${local.timestamp}"
   ami_description = "procal maps — AL2023 x86_64, Node runtime + Alloy + systemd"

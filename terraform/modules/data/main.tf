@@ -1,8 +1,13 @@
 # modules/data — ONE Postgres RDS instance per env (database-per-service).
 #
+# The MASTER password is RDS-managed (manage_master_user_password): AWS generates
+# it, stores it in an AWS-owned Secrets Manager secret (rds!db-<id>), and rotates
+# it automatically. It is NEVER in tfvars or tfstate. Output as master_user_secret_arn.
+#
 # NOTE: Terraform creates only the instance. The per-service logical databases
-# and roles (dora, sonarqube) are created by a POST-APPLY SQL /
-# bootstrap step (run against the instance once it is up) — not by Terraform.
+# and roles (dora, sonarqube) are created by a POST-APPLY SQL bootstrap step that
+# connects as master (creds read from the managed secret) and sets each service
+# role's password from its own out-of-band secret — not by Terraform.
 # Multi-AZ is prod-only (var.multi_az); single-AZ in staging.
 
 locals {
@@ -50,8 +55,8 @@ resource "aws_db_instance" "this" {
   vpc_security_group_ids = var.security_group_ids
   parameter_group_name   = aws_db_parameter_group.this.name
 
-  username = var.master_username
-  password = var.master_password
+  username                    = var.master_username
+  manage_master_user_password = true
 
   # Database-per-service: the logical DBs (dora/sonarqube) + roles are
   # created by the post-apply SQL bootstrap step, so we do NOT set db_name here.

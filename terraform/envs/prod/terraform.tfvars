@@ -6,9 +6,7 @@ state_bucket = "group5-procal-bucket"
 # RDS: Single-AZ per Confluence.
 rds_instance_class    = "db.t3.small"
 rds_allocated_storage = 20
-
-# Wire the real value via TF_VAR_rds_master_password (CI) / Secrets Manager.
-rds_master_password = "CHANGE_ME"
+# Master password is RDS-managed (manage_master_user_password) — nothing to set here.
 
 # maps + dora ASGs: floor at 1, ceiling at 2.
 services = {

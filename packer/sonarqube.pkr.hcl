@@ -8,7 +8,7 @@ source "amazon-ebs" "sonarqube" {
   ssh_username  = var.ssh_username
 
   communicator         = "ssm"
-  iam_instance_profile = "procal-packer-build"
+  iam_instance_profile = "group5-procal-packer-build-role"
 
   ami_name        = "procal-${var.env}-sonarqube-${local.timestamp}"
   ami_description = "procal sonarqube — AL2023 x86_64, Java 17 + SonarQube + Alloy"

@@ -181,9 +181,11 @@ data "aws_route53_zone" "dora_private" {
 }
 
 # ---------------------------------------------------------------------------
-# Secrets Manager — per-env RDS credentials. Values are managed out-of-band;
-# the env roots' instance roles read these via group5-procal-${env}-secret-
-# manager-policy. Names match the Confluence design.
+# Secrets Manager — per-env app DB credentials (the per-service `dora` role
+# password, set by the post-apply bootstrap). The MASTER password is RDS-managed
+# (see modules/data) and lives in its own AWS-owned secret. Values here are
+# populated out-of-band; the env roots' instance roles read them via the
+# group5-procal-${env}-secret-manager-policy.
 # ---------------------------------------------------------------------------
 resource "aws_secretsmanager_secret" "rds" {
   for_each = toset(["staging", "prod"])
@@ -196,10 +198,10 @@ resource "aws_secretsmanager_secret" "rds" {
 # VPC (the old internal-ALB SG no longer exists; scope ingress to the VPC CIDR).
 # ---------------------------------------------------------------------------
 resource "aws_security_group" "ops" {
-  name        = "group5-procal-sg-ops"
+  name        = "group5-procal-shared-ops-sg"
   description = "Ops-tier (grafana, sonarqube) ingress from within the VPC."
   vpc_id      = module.network.vpc_id
-  tags        = merge(local.tags, { Name = "group5-procal-sg-ops" })
+  tags        = merge(local.tags, { Name = "group5-procal-shared-ops-sg" })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "ops_from_vpc" {
@@ -380,10 +382,10 @@ resource "aws_route53_record" "sonarqube" {
 # the value out-of-band after apply, and the agents self-register.
 # ---------------------------------------------------------------------------
 resource "aws_security_group" "ci_runner" {
-  name        = "group5-procal-sg-ci-runner"
+  name        = "group5-procal-shared-ci-runner-sg"
   description = "CI runner: egress-only (outbound to Bitbucket + SonarQube)."
   vpc_id      = module.network.vpc_id
-  tags        = merge(local.tags, { Name = "group5-procal-sg-ci-runner" })
+  tags        = merge(local.tags, { Name = "group5-procal-shared-ci-runner-sg" })
 }
 
 resource "aws_vpc_security_group_egress_rule" "ci_runner_all" {

@@ -8,7 +8,7 @@ source "amazon-ebs" "grafana" {
   ssh_username  = var.ssh_username
 
   communicator         = "ssm"
-  iam_instance_profile = "procal-packer-build"
+  iam_instance_profile = "group5-procal-packer-build-role"
 
   ami_name        = "procal-${var.env}-grafana-${local.timestamp}"
   ami_description = "procal grafana — AL2023 x86_64, Grafana + Loki/Mimir/Tempo + Alloy"

@@ -71,7 +71,9 @@ resource "aws_iam_policy" "sqs" {
           "sqs:DeleteMessage",
           "sqs:GetQueueAttributes",
         ]
-        Resource = "arn:aws:sqs:*:*:group5-procal-${local.env}-boots-notifications*"
+        # The boots queue is the SHARED event backbone (messaging module runs with
+        # env="shared"), so it is group5-procal-shared-boots-notifications — not per-env.
+        Resource = "arn:aws:sqs:*:*:group5-procal-shared-boots-notifications*"
       }
     ]
   })
@@ -115,7 +117,7 @@ module "maps" {
   container_port        = 5173
   health_check_path     = "/health"
   instance_profile_name = module.instance_iam["maps"].instance_profile_name
-  key_name              = "Group8-aform-sherly-key"
+  key_name              = "Group2-aform-dedrick-keypair"
   tags                  = local.tags
 }
 
@@ -132,7 +134,7 @@ module "dora" {
   container_port        = 8000
   health_check_path     = "/health"
   instance_profile_name = module.instance_iam["dora"].instance_profile_name
-  key_name              = "Group8-aform-sherly-key"
+  key_name              = "Group2-aform-dedrick-keypair"
   tags                  = local.tags
 }
 
@@ -147,7 +149,6 @@ module "data" {
   instance_class     = var.rds_instance_class
   multi_az           = false
   allocated_storage  = var.rds_allocated_storage
-  master_password    = var.rds_master_password
   tags               = local.tags
 }
 
