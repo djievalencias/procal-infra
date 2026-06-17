@@ -3,44 +3,127 @@
 IaC for **group5-procal** on the AWS Learners account (`092201262369`, `ap-southeast-3`).
 Terraform only — **no Ansible, no Packer**. Instances boot from a stock Amazon
 Linux 2023 AMI + cloud-init `user_data` (no baked AMIs). The full prior design is
-preserved on branch **`archive/pre-rewrite`**.
+preserved on branch **`archive/pre-rewrite`** (good to copy patterns from).
 
 ## Layout
 ```
 terraform/
-  bootstrap/        # one-time: Terraform state bucket (local state)        [P1]
+  bootstrap/        # one-time: Terraform state bucket (local state)        [P1 ✅]
   modules/
-    network/        # subnets, route tables, security groups (staging+prod) [P1]
+    network/        # subnets, route tables, security groups (staging+prod) [P1 ✅]
     instance-iam/   # per-service EC2 role + instance profile               [P2]
     service-asg/    # prod launch template (+user_data) + ASG + target group[P2]
     ci-oidc/        # Bitbucket OIDC roles + artifacts bucket               [P2]
-    data/           # RDS (RDS-managed master password) + app secret        [P3]
+    data/           # RDS (RDS-managed master password) + secrets           [P3]
     sns-sqs/        # event backbone: SNS topic + SQS + DLQ                  [P3]
-  shared/           # network + zones/ACM data sources + ssm policy + OUTPUTS[P1]
-  envs/staging/     # 2 single EC2 boxes + RDS + DNS (no ALB)            [P2/P3]
-  envs/prod/        # maps/dora ASGs + public+internal ALBs + RDS + DNS  [P2/P3]
+  user-data/        # cloud-init templates (maps.sh.tftpl, dora.sh.tftpl)   [P2]
+  shared/           # network + zones/ACM data sources + ssm policy + OUTPUTS[P1 ✅]
+  envs/staging/     # compute.tf [P2] · data.tf [P3] · edge.tf [P3] · main.tf [P1]
+  envs/prod/        # compute.tf [P2] · data.tf [P3] · edge.tf [P3] · main.tf [P1]
 ```
-> The shared VPC (`vpc-0a88d76ecbe3bd0ac`), its IGW, the NAT
-> (`nat-043adccf5f5b83237`), the Route53 zones, and the ACM cert are all
-> **referenced (data sources), never created**.
+> Shared VPC (`vpc-0a88d76ecbe3bd0ac`), its IGW, the NAT (`nat-043adccf5f5b83237`),
+> the Route 53 zones, and the ACM cert are **referenced (data sources), never created.**
 
-## Status
-- ✅ **Foundation & Network (P1)** — `bootstrap`, `modules/network`, `shared` (done; `terraform validate` clean).
-- ⬜ **Compute & Delivery (P2)** — `instance-iam`, `service-asg`, `ci-oidc`, `user_data`, env `compute.tf`.
-- ⬜ **Data, Edge & Events (P3)** — `data` (RDS), `sns-sqs`, ALBs, DNS, `secrets`, env `data.tf`/`edge.tf`.
+---
 
-The shared **outputs** in `terraform/shared/outputs.tf` are the integration contract — P2/P3 read them via `terraform_remote_state`.
+# Who builds what
+
+Everyone builds against the **shared outputs** (the contract) in
+`terraform/shared/outputs.tf`, read via `terraform_remote_state`. Split each env
+root into `compute.tf` / `data.tf` / `edge.tf` so P2 and P3 don't collide in one file.
+
+## ✅ P1 — Foundation & Network (DONE)
+Already on `main`: the state bucket, the `network` module (subnets / route tables /
+security groups for staging + prod, referencing the existing VPC + NAT), and
+`shared/` which exports the contract below. **Nothing for P2/P3 to do here** —
+just consume the outputs.
+
+**Outputs P1 gives you** (`data.terraform_remote_state.shared.outputs.<name>`):
+
+| Output | What it is |
+|--------|------------|
+| `vpc_id`, `vpc_cidr` | the shared VPC |
+| `staging_private_subnet_ids` | staging subnets (2) |
+| `prod_public_subnet_ids`, `prod_private_subnet_ids` | prod subnets (2 each) |
+| `sg_staging_{maps,dora,rds}_id` | staging security groups |
+| `sg_prod_{pubalb,internal_alb,maps,dora,rds}_id` | prod security groups |
+| `public_zone_id`, `procal_zone_id`, `private_zone_id` | Route 53 zone ids |
+| `maps_certificate_arn` | the ISSUED ACM cert (covers `group5-procal.*` **and** `-api.*`) |
+| `ssm_access_policy_arn` | customer-managed SSM policy to attach to instance roles |
+
+## 🔨 P2 — Compute & Delivery
+You own the app compute tier, how code gets onto it (no Ansible/Packer → `user_data`), and CI/CD auth.
+
+**Files & AWS resources you create:**
+| File | Creates |
+|------|---------|
+| `modules/instance-iam/` | per-service EC2 **IAM role** + **instance profile** (with the `LearnerRoleBoundary-Ch1` boundary) that attaches customer-managed policy ARNs |
+| `modules/ci-oidc/` | Bitbucket **OIDC roles** (`group5-procal-infra-plan-role`, `…-apply-role`, `…-deploy-{maps,dora,boots}-role`) + the **`group5-procal-artifacts` S3 bucket** + its read policy. **Reuse** the existing OIDC provider by ARN — don't create it. |
+| `modules/service-asg/` | prod **launch template** (stock AMI + `user_data`) + **ASG** + **target group** + CPU scaling policy |
+| `user-data/maps.sh.tftpl`, `user-data/dora.sh.tftpl` | cloud-init: install runtime (Node 20 / Python 3.12), pull the artifact from `s3://group5-procal-artifacts/<svc>/<sha>`, write + start a systemd unit |
+| `envs/staging/compute.tf` | 2 × **`aws_instance`** (maps, dora) — stock AL2023 AMI + `user_data`, no public IP |
+| `envs/prod/compute.tf` | maps + dora **ASGs** via `module.service-asg` |
+| edit `shared/main.tf` (`TODO(P2)`) | add the `ci-oidc` module call + export its outputs |
+
+**Stock AMI (replaces baked AMIs):**
+```hcl
+data "aws_ssm_parameter" "al2023" {
+  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+}
+# use data.aws_ssm_parameter.al2023.value as the instance/launch-template image_id
+```
+
+**You read:** `sg_*_id`, `*_subnet_ids`, `ssm_access_policy_arn` (attach to instance roles).
+**You hand P3:** each `service-asg` exposes `asg_name` + `target_group_arn` → P3 registers those on the ALBs.
+**Done when:** a staging box boots from the stock AMI and self-deploys the app; prod ASGs launch healthy instances; the OIDC + deploy roles + artifacts bucket exist.
+**Rules:** every role gets `LearnerRoleBoundary-Ch1`; **customer-managed policies only**; instances **≤ t3.medium**; keypair **`Group2-aform-dedrick-keypair`**.
+
+## 🔨 P3 — Data, Edge & Events
+You own the database, the front door (ALBs + DNS), and the event backbone.
+
+**Files & AWS resources you create:**
+| File | Creates |
+|------|---------|
+| `modules/data/` | **RDS Postgres** with `manage_master_user_password = true` (AWS owns + rotates the master secret — **no password in state**) + db subnet group + parameter group. Outputs `db_endpoint`, `master_user_secret_arn`. |
+| `modules/sns-sqs/` | **SNS topic** + the `group5-procal-shared-boots-notifications` **SQS queue** + **DLQ** + redrive |
+| `shared/secrets.tf` (`TODO(P3)`) | **Secrets Manager** container(s) for the per-service app DB creds (empty; filled out-of-band) |
+| `envs/staging/data.tf` | staging RDS (Single-AZ) |
+| `envs/staging/edge.tf` | **private-zone A records** → each box's private IP (no ALB in staging) |
+| `envs/prod/data.tf` | prod RDS |
+| `envs/prod/edge.tf` | **public ALB** (HTTPS listener using `maps_certificate_arn`; default→maps, host-rule `group5-procal-api.*`→dora) + **internal ALB** (HTTP `:8000`) + target groups + listeners + **Route 53 alias records** |
+
+**You read:** `*_subnet_ids`, `sg_*_rds_id`, `sg_prod_pubalb_id`, `sg_prod_internal_alb_id`, `public_zone_id`, `private_zone_id`, `maps_certificate_arn`; **plus P2's** `asg_name` + `target_group_arn`.
+**Done when:** RDS is up with its managed secret; ALBs route to healthy targets; DNS resolves.
+
+**ACM / Route 53 — important:**
+- **Do NOT create an ACM cert.** Reuse `maps_certificate_arn` on the public ALB's HTTPS listener. The internal ALB is HTTP-only → no cert.
+- **Do NOT create Route 53 zones.** They're referenced by P1. You only create **records** (A / alias) inside them, using `public_zone_id` / `private_zone_id`.
+- **Decide the internal-ALB private zone:** the old name `dora.procal.devopsinstitute.id` currently points at the *mentor's* ALB; the live group5 internal ALB uses `group5-procal-intalb.devopsinstitute.id`. Pick one and ask P1 to data-source + export its `zone_id`.
+
+---
+
+## How to wire an env root (P2/P3)
+Every `envs/*/main.tf` (P1 sets these up) reads shared state:
+```hcl
+data "terraform_remote_state" "shared" {
+  backend = "s3"
+  config  = { bucket = "group5-procal-bucket", key = "procal/shared/terraform.tfstate", region = "ap-southeast-3" }
+}
+locals { s = data.terraform_remote_state.shared.outputs }
+# then in compute.tf / data.tf / edge.tf: local.s.sg_prod_maps_id, local.s.public_zone_id, ...
+```
 
 ## Conventions
 - Names: `group5-procal-<env>-<role>-<type>` (`-sg` / `-rt` / `-role`); `env` ∈ `staging | prod | shared`.
-- Every IAM role carries the `LearnerRoleBoundary-Ch1` boundary; **only customer-managed policies** (AWS-managed attaches are denied).
+- Every IAM role carries `LearnerRoleBoundary-Ch1`; **only customer-managed policies** (AWS-managed attaches are denied).
 - Instances ≤ **t3.medium** (account cap); keypair **`Group2-aform-dedrick-keypair`**.
+- Commit `*.tfvars.example` only — real `*.tfvars` are gitignored. Don't commit secrets.
 
 ## Apply order
 ```
-cd terraform/bootstrap && terraform init && terraform apply   # creates the state bucket (run once, by a human/SSO admin)
+cd terraform/bootstrap && terraform init && terraform apply   # state bucket (run once, by an SSO admin)
 cd ../shared          && terraform init && terraform apply
 cd ../envs/staging    && terraform init && terraform apply
 cd ../envs/prod       && terraform init && terraform apply
 ```
-The first `shared`/`envs` apply is run by an **SSO admin** (the CI OIDC apply-role doesn't exist until the OIDC module — P2 — is applied).
+The first `shared`/`envs` apply is run by an **SSO admin** (the CI OIDC apply-role doesn't exist until P2's `ci-oidc` module is applied).
