@@ -1,0 +1,19 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+
+# Local variable files — commit *.tfvars.example only, never real *.tfvars
+*.tfvars
+!*.tfvars.example
+
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Keep the provider lock file committed (consistent versions across the team):
+# .terraform.lock.hcl is intentionally NOT ignored.

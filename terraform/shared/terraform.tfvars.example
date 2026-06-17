@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (gitignored) if you need to override defaults.
+# Everything defaults to the group5 shared account, so usually you only set owner.
+owner = "Dedrick" # Sherly | Valencia | Dedrick
+
+# Shared VPC / NAT / VPN are referenced (not created) — override only if they change:
+# vpc_id           = "vpc-0a88d76ecbe3bd0ac"
+# nat_gateway_id   = "nat-043adccf5f5b83237"
+# staging_vpn_cidr = "172.31.235.191/32"
