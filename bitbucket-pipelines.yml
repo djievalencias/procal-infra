@@ -20,14 +20,13 @@ pipelines:
           oidc: true
           script:
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
-            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/group5-procal-infra-plan-role
+            # learner-atlantis-role: NO permissions boundary + route53 (the mentor
+            # added our Bitbucket OIDC trust, sub-pinned to this repo). So a full
+            # `terraform plan` works here — incl. the route53/acm data sources that
+            # the boundaried infra-plan-role could not read.
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
             - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
             - export AWS_REGION=ap-southeast-3
             - cd terraform/shared
-            # `init` against the S3 backend assumes the role + reaches the state
-            # bucket — that alone proves the OIDC trust chain + plan-role S3 perms.
             - terraform init -input=false
-            # `validate` is offline (no AWS calls), so it stays green. NB: a full
-            # `terraform plan` here also needs estate-read perms, and route53 is
-            # blocked by the LearnerRoleBoundary-Ch1 boundary — see README/notes.
-            - terraform validate
+            - terraform plan -input=false
