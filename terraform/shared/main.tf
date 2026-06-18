@@ -6,7 +6,9 @@
 # downstream reads this via outputs.tf (the integration contract) +
 # terraform_remote_state.
 #
-# TODO(P2): add the ci-oidc module here (Bitbucket OIDC roles + artifacts bucket).
+# NOTE: ci-oidc (Bitbucket OIDC roles + artifacts bucket) lives in ../bootstrap,
+# not here — it's the identity CI assumes, so it must be created by the human-run
+# bootstrap config that CI never applies (privilege separation).
 # TODO(P3): add the sns-sqs module (event backbone) + the RDS app-cred secrets here.
 
 locals {

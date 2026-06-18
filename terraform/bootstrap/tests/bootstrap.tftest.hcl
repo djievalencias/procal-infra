@@ -2,7 +2,16 @@
 # No real AWS calls / credentials. Run from bootstrap/:
 #   terraform init -backend=false && terraform test
 
-mock_provider "aws" {}
+mock_provider "aws" {
+  # bootstrap now plans module.ci_oidc (IAM); give the mock valid-shaped values so
+  # the IAM policy-JSON + account-id validators pass under a fully-mocked provider.
+  mock_data "aws_iam_policy_document" {
+    defaults = { json = jsonencode({ Version = "2012-10-17", Statement = [] }) }
+  }
+  mock_data "aws_caller_identity" {
+    defaults = { account_id = "092201262369" }
+  }
+}
 
 run "state_bucket_is_hardened" {
   command = plan

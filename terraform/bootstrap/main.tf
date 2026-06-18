@@ -86,3 +86,49 @@ output "state_bucket" {
   description = "Name of the Terraform state bucket; use as `bucket` in every backend.tf."
   value       = aws_s3_bucket.tfstate.id
 }
+
+# ---------------------------------------------------------------------------
+# CI/CD identity (Bitbucket OIDC) + build-artifacts bucket.
+#
+# Lives in bootstrap (human-run, LOCAL state) ON PURPOSE:
+#   - privilege separation: these are the identities CI assumes, so they must be
+#     created by a config CI never applies — CI can't widen its own trust/perms.
+#   - they must exist BEFORE the first CI-driven `shared`/`envs` apply (the apply
+#     role is what CI assumes to run Terraform).
+# Reuses the pre-existing Bitbucket OIDC provider by ARN (create/get is denied).
+# ---------------------------------------------------------------------------
+module "ci_oidc" {
+  source = "../modules/ci-oidc"
+
+  bitbucket_workspace_uuid = var.bitbucket_workspace_uuid
+  bitbucket_oidc_issuer    = var.bitbucket_oidc_issuer
+  bitbucket_oidc_audience  = var.bitbucket_oidc_audience
+  infra_repo_uuid          = var.infra_repo_uuid
+  infra_apply_env_uuid     = var.infra_apply_env_uuid
+  app_repos                = var.app_repos
+}
+
+output "ci_plan_role_arn" {
+  description = "ARN of the Bitbucket OIDC infra-plan role (assumed by the plan pipeline)."
+  value       = module.ci_oidc.plan_role_arn
+}
+
+output "ci_apply_role_arn" {
+  description = "ARN of the Bitbucket OIDC infra-apply role (assumed by the apply pipeline)."
+  value       = module.ci_oidc.apply_role_arn
+}
+
+output "ci_artifacts_bucket" {
+  description = "Build-artifacts S3 bucket the deploy pipelines push to."
+  value       = module.ci_oidc.artifacts_bucket
+}
+
+output "ci_deploy_role_arns" {
+  description = "Map of app name -> Bitbucket OIDC deploy role ARN."
+  value       = module.ci_oidc.app_deploy_role_arns
+}
+
+output "ci_oidc_provider_arn" {
+  description = "ARN of the (referenced) Bitbucket OIDC provider."
+  value       = module.ci_oidc.oidc_provider_arn
+}

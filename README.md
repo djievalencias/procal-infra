@@ -8,12 +8,12 @@ preserved on branch **`archive/pre-rewrite`** (good to copy patterns from).
 ## Layout
 ```
 terraform/
-  bootstrap/        # one-time: Terraform state bucket (local state)        [P1 ✅]
+  bootstrap/        # one-time (human): state bucket + CI OIDC + artifacts   [P1 ✅]
   modules/
     network/        # subnets, route tables, security groups (staging+prod) [P1 ✅]
+    ci-oidc/        # Bitbucket OIDC roles + artifacts bucket (called by bootstrap) [P1 ✅]
     instance-iam/   # per-service EC2 role + instance profile               [P2]
     service-asg/    # prod launch template (+user_data) + ASG + target group[P2]
-    ci-oidc/        # Bitbucket OIDC roles + artifacts bucket               [P2]
     data/           # RDS (RDS-managed master password) + secrets           [P3]
     sns-sqs/        # event backbone: SNS topic + SQS + DLQ                  [P3]
   user-data/        # cloud-init templates (maps.sh.tftpl, dora.sh.tftpl)   [P2]
@@ -35,11 +35,14 @@ root into `compute.tf` / `data.tf` / `edge.tf` so P2 and P3 don't collide in one
 ## ✅ P1 — Foundation & Network (DONE)
 Already on `main`: the state bucket, the `network` module (subnets / route tables /
 security groups for staging + prod, referencing the existing VPC + NAT), and
-`shared/` which exports the contract below. The `envs/staging` + `envs/prod`
-**roots are also scaffolded** — each already reads the shared outputs via
+`shared/` which exports the contract below. `bootstrap` also creates the **CI/CD
+identity** (Bitbucket OIDC `infra-plan` / `infra-apply` / `deploy-{maps,dora,boots}`
+roles + the `group5-procal-artifacts` bucket, via `modules/ci-oidc`) — it lives in
+bootstrap because CI must never manage the identity it assumes. The `envs/staging` +
+`envs/prod` **roots are also scaffolded** — each already reads the shared outputs via
 `terraform_remote_state` (as `local.s`) with its own `providers.tf` / `backend.tf`,
 so P2/P3 just add `compute.tf` / `data.tf` / `edge.tf` next to the existing `main.tf`.
-**Nothing else for P2/P3 to do here** — just consume the outputs.
+**Nothing else for P2/P3 to do here** — just consume the outputs and assume the roles.
 
 **Outputs P1 gives you** (`data.terraform_remote_state.shared.outputs.<name>`):
 
@@ -55,19 +58,18 @@ so P2/P3 just add `compute.tf` / `data.tf` / `edge.tf` next to the existing `mai
 | `ssm_access_policy_arn` | customer-managed SSM policy to attach to instance roles |
 
 ## 🔨 P2 — Compute & Delivery
-You own the app compute tier, how code gets onto it (no Ansible/Packer → `user_data`), and CI/CD auth.
+You own the app compute tier and how code gets onto it (no Ansible/Packer → `user_data`).
+*(CI/CD auth — the OIDC + deploy roles + artifacts bucket — is already done in P1's `bootstrap`; just assume the roles and push artifacts to `s3://group5-procal-artifacts/<svc>/...`.)*
 
 **Files & AWS resources you create:**
 
 | File | Creates |
 |------|---------|
 | `modules/instance-iam/` | per-service EC2 **IAM role** + **instance profile** (with the `LearnerRoleBoundary-Ch1` boundary) that attaches customer-managed policy ARNs |
-| `modules/ci-oidc/` | Bitbucket **OIDC roles** (`group5-procal-infra-plan-role`, `…-apply-role`, `…-deploy-{maps,dora,boots}-role`) + the **`group5-procal-artifacts` S3 bucket** + its read policy. **Reuse** the existing OIDC provider by ARN — don't create it. |
 | `modules/service-asg/` | prod **launch template** (stock AMI + `user_data`) + **ASG** + **target group** + CPU scaling policy |
 | `user-data/maps.sh.tftpl`, `user-data/dora.sh.tftpl` | cloud-init: install runtime (Node 20 / Python 3.12), pull the artifact from `s3://group5-procal-artifacts/<svc>/<sha>`, write + start a systemd unit |
 | `envs/staging/compute.tf` | 2 × **`aws_instance`** (maps, dora) — stock AL2023 AMI + `user_data`, no public IP |
 | `envs/prod/compute.tf` | maps + dora **ASGs** via `module.service-asg` |
-| edit `shared/main.tf` (`TODO(P2)`) | add the `ci-oidc` module call + export its outputs |
 
 **Stock AMI (replaces baked AMIs):**
 ```hcl
@@ -79,7 +81,7 @@ data "aws_ssm_parameter" "al2023" {
 
 **You read:** `sg_*_id`, `*_subnet_ids`, `ssm_access_policy_arn` (attach to instance roles).
 **You hand P3:** each `service-asg` exposes `asg_name` + `target_group_arn` → P3 registers those on the ALBs.
-**Done when:** a staging box boots from the stock AMI and self-deploys the app; prod ASGs launch healthy instances; the OIDC + deploy roles + artifacts bucket exist.
+**Done when:** a staging box boots from the stock AMI and self-deploys the app; prod ASGs launch healthy instances.
 **Rules:** every role gets `LearnerRoleBoundary-Ch1`; **customer-managed policies only**; instances **≤ t3.medium**; keypair **`Group2-aform-dedrick-keypair`**.
 
 ## 🔨 P3 — Data, Edge & Events
@@ -130,20 +132,25 @@ dir. They run **plan-only against a fully mocked AWS provider** — no
 credentials, no real resources, no network — so anyone (and CI) can run them:
 ```
 cd terraform/modules/network && terraform init -backend=false && terraform test
+cd terraform/modules/ci-oidc  && terraform init -backend=false && terraform test
 cd terraform/bootstrap        && terraform init -backend=false && terraform test
 cd terraform/shared           && terraform init -backend=false && terraform test
 ```
 They assert the things that must not silently drift: subnet count/CIDRs, NAT
 routing, that only the public ALB is internet-facing (and only on 80/443),
 that RDS only takes 5432 from dora, that staging + all SSH stay VPN-locked,
-the state bucket's versioning/SSE/public-access hardening, and the shape of the
-outputs contract. P2/P3: add a `tests/` suite for each new module the same way.
+the state bucket's versioning/SSE/public-access hardening, the OIDC role names +
+mandatory boundary, and the shape of the outputs contract. P2/P3: add a `tests/`
+suite for each new module the same way.
 
 ## Apply order
 ```
-cd terraform/bootstrap && terraform init && terraform apply   # state bucket (run once, by an SSO admin)
-cd ../shared          && terraform init && terraform apply
+cd terraform/bootstrap && terraform init && terraform apply   # state bucket + CI OIDC + artifacts (run ONCE, by a human/SSO admin)
+cd ../shared          && terraform init && terraform apply    # (CI can run this onward, assuming the apply role)
 cd ../envs/staging    && terraform init && terraform apply
 cd ../envs/prod       && terraform init && terraform apply
 ```
-The first `shared`/`envs` apply is run by an **SSO admin** (the CI OIDC apply-role doesn't exist until P2's `ci-oidc` module is applied).
+`bootstrap` is the only human-run step: it creates the CI OIDC `apply` role, so
+everything after it can run in CI (assume `group5-procal-infra-apply-role`). The
+roles live in bootstrap on purpose — CI must not be able to manage the identity
+it assumes. `bootstrap` keeps LOCAL state; migrate it into the bucket after first apply.
