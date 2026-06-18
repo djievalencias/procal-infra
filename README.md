@@ -35,8 +35,11 @@ root into `compute.tf` / `data.tf` / `edge.tf` so P2 and P3 don't collide in one
 ## ✅ P1 — Foundation & Network (DONE)
 Already on `main`: the state bucket, the `network` module (subnets / route tables /
 security groups for staging + prod, referencing the existing VPC + NAT), and
-`shared/` which exports the contract below. **Nothing for P2/P3 to do here** —
-just consume the outputs.
+`shared/` which exports the contract below. The `envs/staging` + `envs/prod`
+**roots are also scaffolded** — each already reads the shared outputs via
+`terraform_remote_state` (as `local.s`) with its own `providers.tf` / `backend.tf`,
+so P2/P3 just add `compute.tf` / `data.tf` / `edge.tf` next to the existing `main.tf`.
+**Nothing else for P2/P3 to do here** — just consume the outputs.
 
 **Outputs P1 gives you** (`data.terraform_remote_state.shared.outputs.<name>`):
 
