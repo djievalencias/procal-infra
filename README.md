@@ -107,7 +107,7 @@ Every `envs/*/main.tf` (P1 sets these up) reads shared state:
 ```hcl
 data "terraform_remote_state" "shared" {
   backend = "s3"
-  config  = { bucket = "group5-procal-bucket", key = "procal/shared/terraform.tfstate", region = "ap-southeast-3" }
+  config  = { bucket = "group5-procal-tfbucket", key = "procal/shared/terraform.tfstate", region = "ap-southeast-3" }
 }
 locals { s = data.terraform_remote_state.shared.outputs }
 # then in compute.tf / data.tf / edge.tf: local.s.sg_prod_maps_id, local.s.public_zone_id, ...

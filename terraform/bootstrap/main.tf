@@ -11,7 +11,7 @@
 
 locals {
   # Confluence-specified Terraform state bucket name.
-  state_bucket = "group5-procal-bucket"
+  state_bucket = "group5-procal-tfbucket"
 }
 
 resource "aws_s3_bucket" "tfstate" {
