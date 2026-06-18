@@ -1,15 +1,11 @@
 locals {
   name = "group5-procal-${var.env}-rds"
-  tags = merge(var.tags, {
-    Project     = "procal",
-    Environment = var.env
-  })
 }
 
 resource "aws_db_subnet_group" "this" {
   name       = "group5-procal-${var.env}-db-subnet-group"
   subnet_ids = var.subnet_ids
-  tags = merge(local.tags, {
+  tags = merge(var.tags, {
     Name = "group5-procal-${var.env}-db-subnet-group"
   })
 }
@@ -23,7 +19,7 @@ resource "aws_db_parameter_group" "this" {
     value = "1000"
   }
 
-  tags = local.tags
+  tags = var.tags
 }
 
 resource "aws_db_instance" "this" {
@@ -52,6 +48,6 @@ resource "aws_db_instance" "this" {
   final_snapshot_identifier = var.env == "prod" ? "${local.name}-final-snapshot" : null
   apply_immediately         = var.env != "prod"
 
-  tags = merge(local.tags, { Name = local.name })
+  tags = merge(var.tags, { Name = local.name })
 }
 
