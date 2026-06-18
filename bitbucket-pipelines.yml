@@ -1,0 +1,28 @@
+# procal-infra pipelines.
+#
+# infra-oidc-smoke (manual): proves the Bitbucket OIDC → AWS trust chain works
+# end-to-end before we build the real plan/apply pipeline. The step requests an
+# OIDC token, the AWS SDK assumes group5-procal-infra-plan-role from it (via the
+# standard AWS_ROLE_ARN + AWS_WEB_IDENTITY_TOKEN_FILE env vars), and Terraform
+# inits against the S3 state bucket + runs a read-only plan.
+#   SUCCESS  = `terraform init` connects to group5-procal-tfbucket (OIDC trust +
+#              plan-role perms both work).
+#   FAILURE  = "Not authorized to perform sts:AssumeRoleWithWebIdentity" → the
+#              role's sub/aud condition didn't match this repo (UUID/workspace).
+
+image: hashicorp/terraform:1.9
+
+pipelines:
+  custom:
+    infra-oidc-smoke:
+      - step:
+          name: OIDC smoke — assume infra-plan-role + terraform plan
+          oidc: true
+          script:
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/group5-procal-infra-plan-role
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+            - export AWS_REGION=ap-southeast-3
+            - cd terraform/shared
+            - terraform init -input=false
+            - terraform plan -input=false
