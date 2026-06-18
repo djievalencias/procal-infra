@@ -4,12 +4,12 @@ output "rds_endpoint" {
 }
 
 output "boots_queue_url" {
-  value       = module.events.queue_url
+  value       = module.events.queue_urls["boots-notifications"]
   description = "The URL of dora's and boot's SQS queue."
 }
 
 output "boots_queue_arn" {
-  value       = module.events.queue_arn
+  value       = module.events.queue_arns["boots-notifications"]
   description = "The ARN of dora's and boot's SQS queue."
 }
 

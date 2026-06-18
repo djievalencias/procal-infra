@@ -1,19 +1,19 @@
-output "queue_url" {
-  value       = aws_sqs_queue.main.id
-  description = "The URL of dora's and boot's SQS queue."
+output "queue_urls" {
+  value       = { for k, q in aws_sqs_queue.main : k => q.id }
+  description = "Map of queue name -> SQS queue URL."
 }
 
-output "queue_arn" {
-  value       = aws_sqs_queue.main.arn
-  description = "The ARN of dora's and boot's SQS queue."
+output "queue_arns" {
+  value       = { for k, q in aws_sqs_queue.main : k => q.arn }
+  description = "Map of queue name -> SQS queue ARN."
 }
 
 output "dlq_arn" {
-  value       = aws_sqs_queue.dlq.arn
-  description = "The ARN of dora's and boot's SQS dead letter queue."
+  value       = { for k, q in aws_sqs_queue.dlq : k => q.arn }
+  description = "Map of queue name -> SQS dead letter queue ARN."
 }
 
 output "topic_arn" {
   value       = aws_sns_topic.domain_events.arn
-  description = "The ARN of dora's and boot's SNS topic."
+  description = "SNS domain events topic ARN."
 }

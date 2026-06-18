@@ -1,13 +1,13 @@
-variable "env" {
+variable "name_prefix" {
   type        = string
-  default     = "staging"
-  description = "Environment name (staging | prod)."
+  description = "Prefix for naming resources."
 }
 
-variable "max_receive_count" {
-  type        = number
-  default     = 5
-  description = "Times boots may fail a message before SQS moves it to the DLQ."
+variable "queues" {
+  type = map(object({
+    max_receive_count = optional(number, 5)
+  }))
+  description = "SQS queues to create, keyed by queue name."
 }
 
 variable "tags" {

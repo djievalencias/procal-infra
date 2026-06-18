@@ -1,39 +1,38 @@
-locals {
-  prefix = "group5-procal-${var.env}"
-}
-
 resource "aws_sqs_queue" "dlq" {
-  name = "${local.prefix}-boots-notifications-dlq"
+  for_each = var.queues
+  name     = "${var.name_prefix}-${each.key}-dlq"
   tags = merge(var.tags, {
-    Name = "${local.prefix}-boots-notifications-dlq"
+    Name = "${var.name_prefix}-${each.key}-dlq"
   })
 }
 
 resource "aws_sqs_queue" "main" {
-  name = "${local.prefix}-boots-notifications"
+  for_each = var.queues
+  name     = "${var.name_prefix}-${each.key}"
 
   redrive_policy = jsonencode({
-    deadLetterTargetArn = aws_sqs_queue.dlq.arn
-    maxReceiveCount     = var.max_receive_count
+    deadLetterTargetArn = aws_sqs_queue.dlq[each.key].arn
+    maxReceiveCount     = each.value.max_receive_count
   })
 
   tags = merge(var.tags, {
-    Name = "${local.prefix}-boots-notifications"
+    Name = "${var.name_prefix}-${each.key}"
   })
 }
 
 resource "aws_sqs_queue_redrive_allow_policy" "dlq" {
-  queue_url = aws_sqs_queue.dlq.id
+  for_each  = var.queues
+  queue_url = aws_sqs_queue.dlq[each.key].id
   redrive_allow_policy = jsonencode({
     redrivePermission = "byQueue"
-    sourceQueueArns   = [aws_sqs_queue.main.arn]
+    sourceQueueArns   = [aws_sqs_queue.main[each.key].arn]
   })
 }
 
 resource "aws_sns_topic" "domain_events" {
-  name = "${local.prefix}-domain-events"
+  name = "${var.name_prefix}-domain-events"
 
   tags = merge(var.tags, {
-    Name = "${local.prefix}-domain-events"
+    Name = "${var.name_prefix}-domain-events"
   })
 }
