@@ -58,6 +58,7 @@ so P2/P3 just add `compute.tf` / `data.tf` / `edge.tf` next to the existing `mai
 You own the app compute tier, how code gets onto it (no Ansible/Packer → `user_data`), and CI/CD auth.
 
 **Files & AWS resources you create:**
+
 | File | Creates |
 |------|---------|
 | `modules/instance-iam/` | per-service EC2 **IAM role** + **instance profile** (with the `LearnerRoleBoundary-Ch1` boundary) that attaches customer-managed policy ARNs |
@@ -85,6 +86,7 @@ data "aws_ssm_parameter" "al2023" {
 You own the database, the front door (ALBs + DNS), and the event backbone.
 
 **Files & AWS resources you create:**
+
 | File | Creates |
 |------|---------|
 | `modules/data/` | **RDS Postgres** with `manage_master_user_password = true` (AWS owns + rotates the master secret — **no password in state**) + db subnet group + parameter group. Outputs `db_endpoint`, `master_user_secret_arn`. |
