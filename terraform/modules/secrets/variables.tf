@@ -1,6 +1,13 @@
-variable "env" {
+variable "name_prefix" {
   type        = string
-  description = "Environment name (staging | prod)."
+  description = "Prefix for naming resources."
+}
+
+variable "secrets" {
+  type = map(object({
+    description = optional(string, "Managed app credentials.")
+  }))
+  description = "App secrets to create, keyed by service name."
 }
 
 variable "tags" {

@@ -1,2 +1,6 @@
 # Copy to terraform.tfvars (gitignored) if you need to override defaults.
 owner = "Dedrick" # Sherly | Valencia | Dedrick
+
+secrets = {
+  dora = { description = "dora DB password + JWT secret (filled out-of-band)." }
+}

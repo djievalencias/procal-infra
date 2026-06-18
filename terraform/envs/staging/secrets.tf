@@ -1,4 +1,5 @@
 module "secrets" {
-  source = "../../modules/secrets"
-  env    = var.env
+  source      = "../../modules/secrets"
+  name_prefix = local.name_prefix
+  secrets     = var.secrets
 }

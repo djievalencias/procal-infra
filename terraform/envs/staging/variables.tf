@@ -21,3 +21,10 @@ variable "rds_allocated_storage" {
   default     = 20
   description = "RDS allocated storage (GB)."
 }
+
+variable "secrets" {
+  type = map(object({
+    description = optional(string, "Managed app credentials.")
+  }))
+  description = "App secrets to create, keyed by service name set in terraform.tfvars."
+}

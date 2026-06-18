@@ -1,9 +1,9 @@
-output "secret_arn" {
-  value       = aws_secretsmanager_secret.dora.arn
-  description = "The ARN of dora's RDS credentials secret."
+output "secret_arns" {
+  value       = { for k, s in aws_secretsmanager_secret.this : k => s.arn }
+  description = "Map of service name -> secret ARN."
 }
 
-output "read_policy_arn" {
-  value       = aws_iam_policy.dora_secret_read.arn
-  description = "The ARN of the IAM policy granting read access to dora's secrets."
+output "read_policy_arns" {
+  value       = { for k, s in aws_iam_policy.secret_read : k => s.arn }
+  description = "Map of service name -> read policy ARN."
 }

@@ -1,14 +1,16 @@
-resource "aws_secretsmanager_secret" "dora" {
-  name        = "group5-procal-${var.env}-dora-sm"
-  description = "Secrets for Dora's application in ${var.env} environment."
+resource "aws_secretsmanager_secret" "this" {
+  for_each    = var.secrets
+  name        = "${var.name_prefix}-${each.key}-sm"
+  description = each.value.description
   tags = merge(var.tags, {
-    Name = "group5-procal-${var.env}-dora-sm"
+    Name = "${var.name_prefix}-${each.key}-sm"
   })
 }
 
-resource "aws_iam_policy" "dora_secret_read" {
-  name        = "group5-procal-${var.env}-dora-secret-read"
-  description = "Policy granting access to Dora's secrets in ${var.env} environment."
+resource "aws_iam_policy" "secret_read" {
+  for_each    = var.secrets
+  name        = "${var.name_prefix}-${each.key}-secret-read"
+  description = "Read the ${each.key} secret."
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -19,11 +21,11 @@ resource "aws_iam_policy" "dora_secret_read" {
           "secretsmanager:GetSecretValue",
           "secretsmanager:DescribeSecret"
         ]
-        Resource = aws_secretsmanager_secret.dora.arn
+        Resource = aws_secretsmanager_secret.this[each.key].arn
       }
     ]
   })
   tags = merge(var.tags, {
-    Name = "group5-procal-${var.env}-dora-secret-read"
+    Name = "${var.name_prefix}-${each.key}-secret-read"
   })
 }
