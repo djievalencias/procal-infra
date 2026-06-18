@@ -103,19 +103,7 @@ module "ci_oidc" {
   bitbucket_workspace_uuid = var.bitbucket_workspace_uuid
   bitbucket_oidc_issuer    = var.bitbucket_oidc_issuer
   bitbucket_oidc_audience  = var.bitbucket_oidc_audience
-  infra_repo_uuid          = var.infra_repo_uuid
-  infra_apply_env_uuid     = var.infra_apply_env_uuid
   app_repos                = var.app_repos
-}
-
-output "ci_plan_role_arn" {
-  description = "ARN of the Bitbucket OIDC infra-plan role (assumed by the plan pipeline)."
-  value       = module.ci_oidc.plan_role_arn
-}
-
-output "ci_apply_role_arn" {
-  description = "ARN of the Bitbucket OIDC infra-apply role (assumed by the apply pipeline)."
-  value       = module.ci_oidc.apply_role_arn
 }
 
 output "ci_artifacts_bucket" {

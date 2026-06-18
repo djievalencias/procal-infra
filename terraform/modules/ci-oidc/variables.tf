@@ -1,12 +1,12 @@
 variable "bitbucket_workspace_uuid" {
-  description = "Bitbucket workspace UUID (used in the OIDC audience)."
+  description = "Bitbucket workspace UUID (kept for reference/tagging)."
   type        = string
+  default     = ""
 }
 
 variable "bitbucket_oidc_issuer" {
   description = "Bitbucket OIDC issuer URL for the workspace (provider already registered; referenced by constructed ARN)."
   type        = string
-  # e.g. https://api.bitbucket.org/2.0/workspaces/<workspace>/pipelines-config/identity/oidc
 }
 
 variable "bitbucket_oidc_audience" {
@@ -14,19 +14,8 @@ variable "bitbucket_oidc_audience" {
   type        = string
 }
 
-variable "infra_repo_uuid" {
-  description = "Bitbucket UUID of the procal-infra repository (curly-brace form), trusted for the plan/apply roles."
-  type        = string
-}
-
-variable "infra_apply_env_uuid" {
-  description = "Optional Bitbucket deployment-environment UUID to pin the apply role (sub becomes {repo}:{env}:*). Empty = repo-scoped ({repo}:*). Bitbucket OIDC sub carries no branch, so use a deployment environment to gate apply."
-  type        = string
-  default     = ""
-}
-
 variable "app_repos" {
-  description = "Per-app-repo deploy role definitions: app name -> Bitbucket repo UUID (curly-brace form). Empty value = trust any repo in the workspace (loose placeholder)."
+  description = "Per-app-repo deploy role definitions: app name -> Bitbucket repo UUID (curly-brace form). Empty value = trust any repo in the workspace."
   type        = map(string)
   default = {
     maps  = ""
@@ -36,7 +25,7 @@ variable "app_repos" {
 }
 
 variable "permissions_boundary_name" {
-  description = "IAM permissions-boundary policy NAME attached to every role. The Learners account MANDATES LearnerRoleBoundary-Ch1 (CreateRole is denied without it). Set \"\" to disable on accounts that don't require a boundary."
+  description = "IAM permissions-boundary NAME on every deploy role. Learners account MANDATES LearnerRoleBoundary-Ch1. \"\" to disable."
   type        = string
   default     = "LearnerRoleBoundary-Ch1"
 }
