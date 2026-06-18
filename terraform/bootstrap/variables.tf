@@ -36,9 +36,9 @@ variable "infra_apply_env_uuid" {
 variable "app_repos" {
   type = map(string)
   default = {
-    maps  = ""
-    dora  = ""
-    boots = ""
+    maps  = "{ebe3427a-fe3b-4610-b080-10559f0de93a}"
+    dora  = "{d0086a05-2a9d-4662-aadf-c9f3d5822746}"
+    boots = "{54ce1614-15cc-47fa-8bde-c6246744d68a}"
   }
-  description = "Per-app deploy roles: app name -> its Bitbucket repo UUID (curly-brace form). Empty = trust any workspace repo (loose placeholder; fill to tighten)."
+  description = "Per-app deploy roles: app name -> its Bitbucket repo UUID (curly-brace form). Each role's trust pins sub to {repo}:* so only that app's pipeline can assume it. Empty value = trust any workspace repo (loose)."
 }
