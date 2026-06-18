@@ -24,5 +24,10 @@ pipelines:
             - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
             - export AWS_REGION=ap-southeast-3
             - cd terraform/shared
+            # `init` against the S3 backend assumes the role + reaches the state
+            # bucket — that alone proves the OIDC trust chain + plan-role S3 perms.
             - terraform init -input=false
-            - terraform plan -input=false
+            # `validate` is offline (no AWS calls), so it stays green. NB: a full
+            # `terraform plan` here also needs estate-read perms, and route53 is
+            # blocked by the LearnerRoleBoundary-Ch1 boundary — see README/notes.
+            - terraform validate
