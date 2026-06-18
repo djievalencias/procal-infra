@@ -10,7 +10,7 @@
 #   FAILURE  = "Not authorized to perform sts:AssumeRoleWithWebIdentity" → the
 #              role's sub/aud condition didn't match this repo (UUID/workspace).
 
-image: hashicorp/terraform:1.9
+image: hashicorp/terraform:1.15.6
 
 pipelines:
   custom:
