@@ -17,3 +17,13 @@ output "domain_events_topic_arn" {
   value       = module.events.topic_arn
   description = "The ARN of dora's and boot's SNS topic."
 }
+
+output "dora_secret_arn" {
+  value       = module.secrets.secret_arn
+  description = "The ARN of dora's RDS credentials secret."
+}
+
+output "dora_secret_read_policy_arn" {
+  value       = module.secrets.read_policy_arn
+  description = "The ARN of the IAM policy granting read access to dora's secrets."
+}
