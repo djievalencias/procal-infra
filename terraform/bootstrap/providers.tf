@@ -24,6 +24,7 @@ provider "aws" {
       Owner       = var.owner
       Environment = "shared"
       Service     = "bootstrap"
+      Project     = "procal"
     }
   }
 }

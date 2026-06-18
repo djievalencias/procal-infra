@@ -1,5 +1,23 @@
 variable "owner" {
   type        = string
-  default     = "Dedrick"
+  default     = "Valencia"
   description = "Resource owner tag — one of: Sherly | Valencia | Dedrick."
+}
+
+variable "env" {
+  type        = string
+  default     = "staging"
+  description = "Environment name."
+}
+
+variable "rds_instance_class" {
+  type        = string
+  default     = "db.t4g.micro"
+  description = "RDS instance class."
+}
+
+variable "rds_allocated_storage" {
+  type        = number
+  default     = 20
+  description = "RDS allocated storage (GB)."
 }

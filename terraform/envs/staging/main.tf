@@ -18,6 +18,5 @@ data "terraform_remote_state" "shared" {
 }
 
 locals {
-  s   = data.terraform_remote_state.shared.outputs
-  env = "staging"
+  s = data.terraform_remote_state.shared.outputs
 }
