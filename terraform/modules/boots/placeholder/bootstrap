@@ -1,0 +1,10 @@
+#!/bin/sh
+# PLACEHOLDER for the group5-procal-<env>-boots Lambda.
+#
+# Terraform creates the function with this stub so the function + its SQS
+# trigger + exec role exist. The boots-learner-5 pipeline then replaces it on
+# its first `aws lambda update-function-code` with the real Go `bootstrap`
+# binary. This stub is never meant to serve real traffic; it exits non-zero so
+# that if it is ever invoked before the pipeline deploys, the failure is loud.
+echo "boots placeholder code — replace via the boots-learner-5 pipeline" >&2
+exit 1
