@@ -119,6 +119,21 @@ locals { s = data.terraform_remote_state.shared.outputs }
 - Instances ≤ **t3.medium** (account cap); keypair **`Group2-aform-dedrick-keypair`**.
 - Commit `*.tfvars.example` only — real `*.tfvars` are gitignored. Don't commit secrets.
 
+## Tests
+Each P1 config ships native `terraform test` unit suites under its `tests/`
+dir. They run **plan-only against a fully mocked AWS provider** — no
+credentials, no real resources, no network — so anyone (and CI) can run them:
+```
+cd terraform/modules/network && terraform init -backend=false && terraform test
+cd terraform/bootstrap        && terraform init -backend=false && terraform test
+cd terraform/shared           && terraform init -backend=false && terraform test
+```
+They assert the things that must not silently drift: subnet count/CIDRs, NAT
+routing, that only the public ALB is internet-facing (and only on 80/443),
+that RDS only takes 5432 from dora, that staging + all SSH stay VPN-locked,
+the state bucket's versioning/SSE/public-access hardening, and the shape of the
+outputs contract. P2/P3: add a `tests/` suite for each new module the same way.
+
 ## Apply order
 ```
 cd terraform/bootstrap && terraform init && terraform apply   # state bucket (run once, by an SSO admin)
