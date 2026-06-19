@@ -37,3 +37,9 @@ variable "queues" {
   }))
   description = "SQS queues to create, keyed by queue name set in terraform.tfvars."
 }
+
+variable "tags" {
+  type        = map(string)
+  default     = {}
+  description = "Base tags merged onto every resource."
+}

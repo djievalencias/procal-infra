@@ -23,6 +23,6 @@ variable "staging_vpn_cidr" {
 }
 
 variable "name_prefix" {
-  type = string
+  type    = string
   default = "group5-procal"
 }
