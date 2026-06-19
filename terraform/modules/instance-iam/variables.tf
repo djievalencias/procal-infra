@@ -10,9 +10,9 @@ variable "service" {
 }
 
 variable "policy_arns" {
-  description = "Customer-managed IAM policy ARNs to attach to the role (e.g. the shared SSM policy, plus per-service secret/SQS/S3 policies). AWS-managed policies are denied on this account."
-  type        = list(string)
-  default     = []
+  description = "Customer-managed policy ARNs to attach, keyed by a STATIC name (e.g. ssm, s3, secret, sqs). Keyed (not a list) so for_each keys are known at plan time even when the ARN values are computed at apply."
+  type        = map(string)
+  default     = {}
 }
 
 variable "permissions_boundary_name" {

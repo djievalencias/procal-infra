@@ -1,0 +1,122 @@
+# modules/service-asg — prod service tier: launch template + ASG + target group
+# + CPU target-tracking scaling. The target group is created here and its ARN is
+# OUTPUT so edge.tf can attach it to the ALB listener (the ASG auto-registers its
+# instances into the TG; the ALB routes to the TG).
+
+locals {
+  name = "${var.name_prefix}-${var.service}"
+}
+
+data "aws_ami" "ubuntu" {
+  most_recent = true
+  owners      = ["099720109477"]
+  filter {
+    name   = "name"
+    values = ["ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*"]
+  }
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
+}
+
+# ── Launch template: the instance blueprint the ASG stamps out. ───────────────
+resource "aws_launch_template" "this" {
+  name_prefix   = "${local.name}-lt-"
+  image_id      = data.aws_ami.ubuntu.id
+  instance_type = var.instance_type
+  key_name      = var.key_name
+  user_data     = var.user_data == null ? null : base64encode(var.user_data)
+
+  iam_instance_profile {
+    name = var.instance_profile_name
+  }
+
+  vpc_security_group_ids = var.security_group_ids
+
+  metadata_options {
+    http_tokens   = "required"
+    http_endpoint = "enabled"
+  }
+
+  block_device_mappings {
+    device_name = "/dev/sda1"
+    ebs {
+      volume_size = var.root_volume_size
+      volume_type = "gp3"
+      encrypted   = true
+    }
+  }
+
+  tag_specifications {
+    resource_type = "instance"
+    tags          = { Name    = "${local.name}-ec2" }
+  }
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# ── Target group: the ALB routes here; the ASG registers instances into it. ───
+resource "aws_lb_target_group" "this" {
+  name        = "${local.name}-tg"
+  port        = var.app_port
+  protocol    = "HTTP"
+  vpc_id      = var.vpc_id
+  target_type = "instance"
+
+  health_check {
+    path                = var.health_check_path
+    protocol            = "HTTP"
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
+    timeout             = 5
+    interval            = 30
+    matcher             = "200"
+  }
+
+  tags = { Name = "${local.name}-tg" }
+}
+
+# ── Autoscaling group across the private subnets. ─────────────────────────────
+resource "aws_autoscaling_group" "this" {
+  name                = "${local.name}-asg"
+  min_size            = var.min_size
+  max_size            = var.max_size
+  desired_capacity    = var.desired_capacity
+  vpc_zone_identifier = var.subnet_ids
+  target_group_arns   = [aws_lb_target_group.this.arn]
+
+  health_check_type         = "EC2"
+  health_check_grace_period = 300
+
+  launch_template {
+    id      = aws_launch_template.this.id
+    version = "$Latest"
+  }
+
+  tag {
+    key                 = "Name"
+    value               = "${local.name}-asg"
+    propagate_at_launch = false
+  }
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# ── CPU target-tracking scaling policy. ───────────────────────────────────────
+resource "aws_autoscaling_policy" "cpu" {
+  name                   = "${local.name}-cpu-target"
+  autoscaling_group_name = aws_autoscaling_group.this.name
+  policy_type            = "TargetTrackingScaling"
+
+  target_tracking_configuration {
+    predefined_metric_specification {
+      predefined_metric_type = "ASGAverageCPUUtilization"
+    }
+    target_value = var.cpu_target
+  }
+}
