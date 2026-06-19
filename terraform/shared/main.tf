@@ -54,38 +54,3 @@ data "aws_acm_certificate" "maps" {
   most_recent = true
 }
 
-# ---------------------------------------------------------------------------
-# Shared customer-managed SSM-core policy — attached to every instance role by
-# P2's instance-iam module. Defined as customer-managed because AWS-managed
-# policy attaches are denied on the Learners account.
-# ---------------------------------------------------------------------------
-resource "aws_iam_policy" "ssm_access" {
-  name        = "group5-procal-ssm-access-policy"
-  description = "SSM core (Session Manager + parameter reads) for procal instance roles."
-  tags        = merge(local.tags, { Name = "group5-procal-ssm-access-policy" })
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Sid    = "SsmCore"
-      Effect = "Allow"
-      Action = [
-        "ssm:UpdateInstanceInformation",
-        "ssm:GetParameter",
-        "ssm:GetParameters",
-        "ssm:GetParametersByPath",
-        "ssmmessages:CreateControlChannel",
-        "ssmmessages:CreateDataChannel",
-        "ssmmessages:OpenControlChannel",
-        "ssmmessages:OpenDataChannel",
-        "ec2messages:AcknowledgeMessage",
-        "ec2messages:DeleteMessage",
-        "ec2messages:FailMessage",
-        "ec2messages:GetEndpoint",
-        "ec2messages:GetMessages",
-        "ec2messages:SendReply"
-      ]
-      Resource = "*"
-    }]
-  })
-}

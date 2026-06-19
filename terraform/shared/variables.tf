@@ -21,3 +21,8 @@ variable "staging_vpn_cidr" {
   default     = "172.31.235.191/32"
   description = "OpenVPN client source allowed into staging + SSH on both envs."
 }
+
+variable "name_prefix" {
+  type = string
+  default = "group5-procal"
+}
