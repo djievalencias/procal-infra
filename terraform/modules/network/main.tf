@@ -139,7 +139,7 @@ resource "aws_vpc_security_group_egress_rule" "prod_pubalb_all" {
 # --- PROD: internal ALB (private maps -> dora east-west) — :8000 from maps ---
 resource "aws_security_group" "prod_internal_alb" {
   name        = "${local.name}-prod-internal-alb-sg"
-  description = "prod internal ALB ingress from maps (private maps -> dora)."
+  description = "prod internal ALB ingress from maps (private maps to dora)."
   vpc_id      = data.aws_vpc.shared.id
   tags        = merge(local.tags, { Name = "${local.name}-prod-internal-alb-sg", Environment = "prod" })
 }
