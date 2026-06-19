@@ -9,7 +9,7 @@ resource "aws_iam_policy" "sqs_send" {
       Sid      = "SqsSend"
       Effect   = "Allow"
       Action   = ["sqs:SendMessage", "sqs:GetQueueUrl", "sqs:GetQueueAttributes"]
-      Resource = module.events.queue_arn
+      Resource = module.events.queue_arns["boots-notifications"]
     }]
   })
 }
@@ -25,7 +25,7 @@ resource "aws_iam_policy" "sqs_consume" {
       Sid      = "SqsConsume"
       Effect   = "Allow"
       Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:GetQueueUrl"]
-      Resource = module.events.queue_arn
+      Resource = module.events.queue_arns["boots-notifications"]
     }]
   })
 }
@@ -59,7 +59,6 @@ module "iam_boots" {
   policy_arns = [
     local.s.ssm_access_policy_arn,
     local.s.s3_read_policy_arns["boots"],
-    module.secrets.read_policy_arns["boots"],
     aws_iam_policy.sqs_consume.arn,
   ]
 }
