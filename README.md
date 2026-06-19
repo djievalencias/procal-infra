@@ -11,9 +11,10 @@ terraform/
   bootstrap/        # one-time (human): state bucket + CI OIDC + artifacts   [P1 ✅]
   modules/
     network/        # subnets, route tables, security groups (staging+prod) [P1 ✅]
-    ci-oidc/        # Bitbucket OIDC roles + artifacts bucket (called by bootstrap) [P1 ✅]
+    ci-oidc/        # artifacts bucket + per-app deploy roles (called by bootstrap) [P1 ✅]
     instance-iam/   # per-service EC2 role + instance profile               [P2]
     service-asg/    # prod launch template (+user_data) + ASG + target group[P2]
+    boots/          # boots Lambda (placeholder zip) + exec role + SQS event-source[P1 ✅]
     data/           # RDS (RDS-managed master password) [P3 ✅] · secrets [P3]
     sns-sqs/        # event backbone: SNS topic + SQS + DLQ                  [P3 ✅]
   user-data/        # cloud-init templates (maps.sh.tftpl, dora.sh.tftpl)   [P2]
@@ -36,9 +37,20 @@ root into `compute.tf` / `data.tf` / `edge.tf` so P2 and P3 don't collide in one
 Already on `main`: the state bucket, the `network` module (subnets / route tables /
 security groups for staging + prod, referencing the existing VPC + NAT), and
 `shared/` which exports the contract below. `bootstrap` also creates the **CI/CD
-identity** (Bitbucket OIDC `infra-plan` / `infra-apply` / `deploy-{maps,dora,boots}`
-roles + the `group5-procal-artifacts` bucket, via `modules/ci-oidc`) — it lives in
-bootstrap because CI must never manage the identity it assumes. The `envs/staging` +
+identity** (the `group5-procal-artifacts` bucket + the per-app Bitbucket OIDC
+**deploy** roles `group5-procal-deploy-{maps,dora,boots}-role`, via `modules/ci-oidc`)
+— it lives in bootstrap because CI must never manage the identity it assumes.
+
+> **Infra CI does NOT use a `group5-procal-infra-{plan,apply}` role** — those were
+> retired. `LearnerRoleBoundary-Ch1` (the mandatory learner boundary) doesn't permit
+> route53, so a boundaried role can't run `shared`/`edge` (they data-source/create
+> Route 53 records). Instead the **infra pipeline assumes the mentor's
+> `learner-atlantis-role`** (no permissions boundary → can do route53/DNS) via
+> Bitbucket OIDC. The root `bitbucket-pipelines.yml` has a manual
+> `custom: infra-oidc-smoke` pipeline that proves this — it assumes
+> `learner-atlantis-role` and runs `terraform init`+`plan` on `shared`.
+
+The `envs/staging` +
 `envs/prod` **roots are also scaffolded** — each already reads the shared outputs via
 `terraform_remote_state` (as `local.s`) with its own `providers.tf` / `backend.tf`,
 so P2/P3 just add `compute.tf` / `data.tf` / `edge.tf` next to the existing `main.tf`.
@@ -59,7 +71,7 @@ so P2/P3 just add `compute.tf` / `data.tf` / `edge.tf` next to the existing `mai
 
 ## 🔨 P2 — Compute & Delivery
 You own the app compute tier and how code gets onto it (no Ansible/Packer → `user_data`).
-*(CI/CD auth — the OIDC + deploy roles + artifacts bucket — is already done in P1's `bootstrap`; just assume the roles and push artifacts to `s3://group5-procal-artifacts/<svc>/...`.)*
+*(CI/CD auth — the OIDC + deploy roles + artifacts bucket — is already done in P1's `bootstrap`; each app pipeline assumes its `group5-procal-deploy-{app}-role` and pushes artifacts to `s3://group5-procal-artifacts/<svc>/...`.)*
 
 **Files & AWS resources you create:**
 
@@ -93,6 +105,7 @@ You own the database, the front door (ALBs + DNS), and the event backbone.
 |------|---------|
 | `modules/data/` | **RDS Postgres** with `manage_master_user_password = true` (AWS owns + rotates the master secret — **no password in state**) + db subnet group + parameter group. Outputs `db_endpoint`, `master_user_secret_arn`. |
 | `modules/sns-sqs/` | **SNS topic** + the `group5-procal-shared-boots-notifications` **SQS queue** + **DLQ** + redrive |
+| `modules/boots/` (P1 ✅) | the **boots Lambda** (function created with a placeholder zip + `lifecycle.ignore_changes` so the **boots-learner-5 pipeline owns the code** via `update-function-code`) + exec role + SQS **event-source-mapping**. NOT yet wired into envs — the `module "boots"` block in `envs/{staging,prod}/compute.tf` is **commented**, pending the boots SMTP secret. |
 | `shared/secrets.tf` (`TODO(P3)`) | **Secrets Manager** container(s) for the per-service app DB creds (empty; filled out-of-band) |
 | `envs/staging/data.tf` | staging RDS (Single-AZ) |
 | `envs/staging/edge.tf` | **private-zone A records** → each box's private IP (no ALB in staging) |
@@ -135,6 +148,7 @@ cd terraform/modules/network && terraform init -backend=false && terraform test
 cd terraform/modules/ci-oidc  && terraform init -backend=false && terraform test
 cd terraform/bootstrap        && terraform init -backend=false && terraform test
 cd terraform/shared           && terraform init -backend=false && terraform test
+cd terraform/modules/boots    && terraform init -backend=false && terraform test
 ```
 They assert the things that must not silently drift: subnet count/CIDRs, NAT
 routing, that only the public ALB is internet-facing (and only on 80/443),
@@ -146,11 +160,14 @@ suite for each new module the same way.
 ## Apply order
 ```
 cd terraform/bootstrap && terraform init && terraform apply   # state bucket + CI OIDC + artifacts (run ONCE, by a human/SSO admin)
-cd ../shared          && terraform init && terraform apply    # (CI can run this onward, assuming the apply role)
+cd ../shared          && terraform init && terraform apply    # (CI can run this onward, assuming learner-atlantis-role)
 cd ../envs/staging    && terraform init && terraform apply
 cd ../envs/prod       && terraform init && terraform apply
 ```
-`bootstrap` is the only human-run step: it creates the CI OIDC `apply` role, so
-everything after it can run in CI (assume `group5-procal-infra-apply-role`). The
-roles live in bootstrap on purpose — CI must not be able to manage the identity
-it assumes. `bootstrap` keeps LOCAL state; migrate it into the bucket after first apply.
+`bootstrap` is the only human-run step: it creates the artifacts bucket + per-app
+deploy roles, so everything after it can run in CI. Infra CI assumes the mentor's
+**`learner-atlantis-role`** (no permissions boundary → can do route53/DNS) — NOT a
+boundaried `infra-apply` role, since `LearnerRoleBoundary-Ch1` denies route53 and
+`shared`/`edge` need it. The deploy roles live in bootstrap on purpose — CI must not
+be able to manage the identity it assumes. `bootstrap` keeps LOCAL state; migrate it
+into the bucket after first apply.
