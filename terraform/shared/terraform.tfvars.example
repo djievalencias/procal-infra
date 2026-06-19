@@ -6,3 +6,5 @@ owner = "Dedrick" # Sherly | Valencia | Dedrick
 # vpc_id           = "vpc-0a88d76ecbe3bd0ac"
 # nat_gateway_id   = "nat-043adccf5f5b83237"
 # staging_vpn_cidr = "172.31.235.191/32"
+
+name_prefix = "group5-procal"

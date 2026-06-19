@@ -24,5 +24,12 @@ output "private_zone_id" { value = data.aws_route53_zone.private.zone_id }
 # --- ACM (referenced) ---
 output "maps_certificate_arn" { value = data.aws_acm_certificate.maps.arn }
 
-# --- shared IAM ---
-output "ssm_access_policy_arn" { value = aws_iam_policy.ssm_access.arn }
+output "ssm_access_policy_arn" {
+  value       = aws_iam_policy.ssm_access.arn
+  description = "Shared SSM-core policy — attach to every instance role."
+}
+
+output "s3_read_policy_arns" {
+  value       = { for k, p in aws_iam_policy.s3_read : k => p.arn }
+  description = "Per-service s3-read policy ARNs (scoped to <svc>/* in the artifacts bucket)."
+}

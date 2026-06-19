@@ -23,3 +23,17 @@ variable "databases" {
   }))
   description = "Databases to create, keyed by database name."
 }
+
+variable "secrets" {
+  type = map(object({
+    description = optional(string, "Managed app credentials.")
+  }))
+  description = "App secrets to create, keyed by service name set in terraform.tfvars."
+}
+
+variable "queues" {
+  type = map(object({
+    max_receive_count = optional(number, 5)
+  }))
+  description = "SQS queues to create, keyed by queue name set in terraform.tfvars."
+}
