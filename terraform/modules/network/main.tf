@@ -1,12 +1,11 @@
-# modules/network — references the SHARED learner VPC + NAT + IGW (NOT created
-# here) and provisions group5-procal's per-env subnets, route tables, and
-# security groups (staging + prod) to match the Confluence architecture.
+# Per-env subnets, route tables, and security groups in the shared VPC.
+# The VPC, IGW, and NAT are referenced (data sources), not created here.
 
 locals {
   name = "group5-procal"
   tags = merge(var.tags, { Project = "procal", ManagedBy = "terraform" })
 
-  # Per-env subnets in the shared VPC (CIDRs/AZs from the AWS audit).
+  # Subnets keyed by name.
   subnets = {
     "staging-private-3a" = { cidr = "172.31.157.0/26", az = "ap-southeast-3a", env = "staging", tier = "private" }
     "staging-private-3b" = { cidr = "172.31.157.64/26", az = "ap-southeast-3b", env = "staging", tier = "private" }
@@ -17,9 +16,7 @@ locals {
   }
 }
 
-# ---------------------------------------------------------------------------
-# Shared learner resources — REFERENCED, never created.
-# ---------------------------------------------------------------------------
+# Shared VPC and IGW: referenced, not created.
 data "aws_vpc" "shared" {
   id = var.vpc_id
 }
@@ -31,9 +28,7 @@ data "aws_internet_gateway" "shared" {
   }
 }
 
-# ---------------------------------------------------------------------------
-# Per-env subnets (in the shared VPC).
-# ---------------------------------------------------------------------------
+# Subnets.
 resource "aws_subnet" "this" {
   for_each          = local.subnets
   vpc_id            = data.aws_vpc.shared.id
@@ -47,9 +42,7 @@ resource "aws_subnet" "this" {
   })
 }
 
-# ---------------------------------------------------------------------------
-# Route tables — prod-public -> IGW; prod/staging-private -> shared NAT.
-# ---------------------------------------------------------------------------
+# Route tables: prod-public to the IGW, private subnets to the NAT.
 resource "aws_route_table" "prod_public" {
   vpc_id = data.aws_vpc.shared.id
   tags   = merge(local.tags, { Name = "${local.name}-prod-public-rt", Environment = "prod" })
@@ -101,13 +94,10 @@ resource "aws_route_table_association" "staging_private" {
   route_table_id = aws_route_table.staging_private.id
 }
 
-# ---------------------------------------------------------------------------
-# Security groups — per env (maps / dora / rds) + prod ALB SGs.
-# Egress is open on all; ingress references peer SGs (not CIDRs) where possible.
-# Staging is VPN-only (var.staging_vpn_cidr); prod is fronted by ALBs.
-# ---------------------------------------------------------------------------
+# Security groups. Egress open; ingress references peer SGs where possible.
+# Staging is VPN only; prod sits behind ALBs.
 
-# --- PROD: public ALB (maps UI) — 80/443 from the internet ---
+# prod public ALB: 80/443 from the internet
 resource "aws_security_group" "prod_pubalb" {
   name        = "${local.name}-prod-pubalb-sg"
   description = "prod maps public ALB ingress (internet)."
@@ -136,7 +126,7 @@ resource "aws_vpc_security_group_egress_rule" "prod_pubalb_all" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# --- PROD: internal ALB (private maps -> dora east-west) — :8000 from maps ---
+# prod internal ALB: 8000 from maps
 resource "aws_security_group" "prod_internal_alb" {
   name        = "${local.name}-prod-internal-alb-sg"
   description = "prod internal ALB ingress from maps (private maps to dora)."
@@ -157,7 +147,7 @@ resource "aws_vpc_security_group_egress_rule" "prod_internal_alb_all" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# --- PROD: maps :5173 from the public ALB; SSH from VPN ---
+# prod maps: 5173 from public ALB, SSH from VPN
 resource "aws_security_group" "prod_maps" {
   name        = "${local.name}-prod-maps-sg"
   description = "prod maps ingress from the public ALB."
@@ -186,7 +176,7 @@ resource "aws_vpc_security_group_egress_rule" "prod_maps_all" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# --- PROD: dora :8000 from maps + dora public ALB; SSH from VPN ---
+# prod dora: 8000 from maps and public ALB, SSH from VPN
 resource "aws_security_group" "prod_dora" {
   name        = "${local.name}-prod-dora-sg"
   description = "prod dora ingress from maps and dora public ALB."
@@ -223,7 +213,7 @@ resource "aws_vpc_security_group_egress_rule" "prod_dora_all" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# --- PROD: RDS :5432 from dora ---
+# prod RDS: 5432 from dora
 resource "aws_security_group" "prod_rds" {
   name        = "${local.name}-prod-rds-sg"
   description = "prod RDS ingress from dora."
@@ -244,7 +234,7 @@ resource "aws_vpc_security_group_egress_rule" "prod_rds_all" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# --- STAGING: maps :5173 + SSH from the VPN (no ALB; private/VPN-only) ---
+# staging maps: 5173 and SSH, VPN only
 resource "aws_security_group" "staging_maps" {
   name        = "${local.name}-staging-maps-sg"
   description = "staging maps ingress from the VPN."
@@ -273,7 +263,7 @@ resource "aws_vpc_security_group_egress_rule" "staging_maps_all" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# --- STAGING: dora :8000 from maps + the VPN (diego/developer over VPN); SSH from VPN ---
+# staging dora: 8000 from maps and VPN, SSH from VPN
 resource "aws_security_group" "staging_dora" {
   name        = "${local.name}-staging-dora-sg"
   description = "staging dora ingress from maps and the VPN."
@@ -310,7 +300,7 @@ resource "aws_vpc_security_group_egress_rule" "staging_dora_all" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# --- STAGING: RDS :5432 from dora ---
+# staging RDS: 5432 from dora
 resource "aws_security_group" "staging_rds" {
   name        = "${local.name}-staging-rds-sg"
   description = "staging RDS ingress from dora."

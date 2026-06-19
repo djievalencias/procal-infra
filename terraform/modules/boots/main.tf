@@ -1,13 +1,10 @@
-# modules/boots — the boots email-worker Lambda, PROVISIONED by Terraform.
+# The boots email-worker Lambda.
 #
-# Split ownership: Terraform owns the function's EXISTENCE + CONFIG (runtime,
-# role, env, memory, SQS trigger); the boots-learner-5 pipeline owns the CODE,
-# pushed via `aws lambda update-function-code`. The function is created with a
-# committed PLACEHOLDER zip, and `lifecycle.ignore_changes` on the code attrs
-# means `terraform apply` never reverts the pipeline's deploys.
-#
-# Per-env: group5-procal-<env>-boots, triggered by that env's SQS queue.
-# Non-VPC (needs public SMTP egress); no DB (messages are self-contained).
+# Terraform owns the function's existence and config; the boots-learner-5 pipeline
+# owns the code via update-function-code. The function ships with a placeholder zip
+# and lifecycle.ignore_changes keeps apply from reverting the pipeline's deploys.
+# One per env, triggered by that env's SQS queue. Not in the VPC (needs public
+# SMTP egress).
 
 data "aws_caller_identity" "current" {}
 
@@ -17,7 +14,7 @@ locals {
   boundary_arn = var.permissions_boundary_name == "" ? null : "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.permissions_boundary_name}"
 }
 
-# --- execution role (assumed by Lambda) ---
+# execution role
 data "aws_iam_policy_document" "assume" {
   statement {
     effect  = "Allow"
@@ -36,7 +33,7 @@ resource "aws_iam_role" "exec" {
   tags                 = local.tags
 }
 
-# Customer-managed (AWS-managed attaches are denied on the Learners account).
+# Customer-managed (AWS-managed attaches are denied here).
 data "aws_iam_policy_document" "exec" {
   statement {
     sid       = "Logs"
@@ -75,7 +72,7 @@ resource "aws_iam_role_policy_attachment" "exec" {
   policy_arn = aws_iam_policy.exec.arn
 }
 
-# --- the function (placeholder code; pipeline owns the real code) ---
+# the function (placeholder code; pipeline owns the real code)
 resource "aws_lambda_function" "boots" {
   function_name = local.name
   role          = aws_iam_role.exec.arn
@@ -85,8 +82,7 @@ resource "aws_lambda_function" "boots" {
   memory_size   = 256
   timeout       = 30
 
-  # Placeholder package — just enough to create a valid function. The
-  # boots-learner-5 pipeline replaces it on its first `update-function-code`.
+  # Placeholder zip; the pipeline replaces it via update-function-code.
   filename         = "${path.module}/placeholder/boots-placeholder.zip"
   source_code_hash = filebase64sha256("${path.module}/placeholder/boots-placeholder.zip")
 
@@ -94,20 +90,19 @@ resource "aws_lambda_function" "boots" {
     variables = {
       SMTP_FROM_ADDRESS = var.smtp_from
       SMTP_SECRET_ARN   = var.smtp_secret_arn
-      # NB: never set AWS_REGION (reserved by the Lambda runtime).
+      # Never set AWS_REGION (reserved by the Lambda runtime).
     }
   }
 
   tags = local.tags
 
   lifecycle {
-    # The pipeline pushes real code via `aws lambda update-function-code`; don't
-    # let `terraform apply` revert it back to the placeholder.
+    # Don't let apply revert the pipeline's code back to the placeholder.
     ignore_changes = [filename, source_code_hash]
   }
 }
 
-# --- SQS trigger ---
+# SQS trigger
 resource "aws_lambda_event_source_mapping" "sqs" {
   event_source_arn                   = var.queue_arn
   function_name                      = aws_lambda_function.boots.arn

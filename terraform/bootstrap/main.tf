@@ -1,16 +1,9 @@
-# bootstrap/ — one-time, LOCAL state (see providers.tf: no backend block).
-#
-# Creates the S3 bucket that backs every other Terraform config's
-# `backend "s3"` (with use_lockfile = true; NO DynamoDB lock table —
-# S3-native conditional-write locking, Terraform >= 1.10).
-#
-# Apply this ONCE by a human/bootstrap identity, before anything else:
-#   cd bootstrap && terraform init && terraform apply
-# Thereafter the local terraform.tfstate here can be committed or
-# migrated into the bucket it just created.
+# One-time bootstrap, LOCAL state (no backend block; see providers.tf).
+# Creates the S3 bucket that backs every other config's backend "s3"
+# (S3-native locking via use_lockfile, no DynamoDB table). Apply once by hand
+# before anything else.
 
 locals {
-  # Confluence-specified Terraform state bucket name.
   state_bucket = "group5-procal-tfbucket"
 }
 
@@ -87,16 +80,9 @@ output "state_bucket" {
   value       = aws_s3_bucket.tfstate.id
 }
 
-# ---------------------------------------------------------------------------
-# CI/CD identity (Bitbucket OIDC) + build-artifacts bucket.
-#
-# Lives in bootstrap (human-run, LOCAL state) ON PURPOSE:
-#   - privilege separation: these are the identities CI assumes, so they must be
-#     created by a config CI never applies — CI can't widen its own trust/perms.
-#   - they must exist BEFORE the first CI-driven `shared`/`envs` apply (the apply
-#     role is what CI assumes to run Terraform).
-# Reuses the pre-existing Bitbucket OIDC provider by ARN (create/get is denied).
-# ---------------------------------------------------------------------------
+# CI/CD identity (Bitbucket OIDC) + build-artifacts bucket. Kept in bootstrap so
+# CI can't manage the identity it assumes, and so the roles exist before the first
+# CI-driven apply. Reuses the existing OIDC provider by ARN.
 module "ci_oidc" {
   source = "../modules/ci-oidc"
 

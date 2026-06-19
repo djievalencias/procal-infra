@@ -1,11 +1,8 @@
-# modules/ci-oidc — Bitbucket OIDC build-artifacts bucket + per-app deploy roles.
+# Build-artifacts bucket + per-app Bitbucket OIDC deploy roles.
 #
-# The infra plan/apply roles were RETIRED: LearnerRoleBoundary-Ch1 blocks route53,
-# which `shared`/`edge` need, so boundaried roles can't run the estate. The infra
-# pipeline assumes the mentor's unboundaried `learner-atlantis-role` instead (its
-# trust was extended with group5's OIDC sub by the mentor). This module now only
-# creates the artifacts bucket + the per-app deploy roles the APP pipelines assume.
-# Reuses the pre-existing Bitbucket OIDC provider by constructed ARN.
+# No infra plan/apply role here: the boundary blocks route53, so infra CI assumes
+# the mentor's unboundaried learner-atlantis-role instead. Reuses the existing
+# Bitbucket OIDC provider by ARN.
 
 data "aws_caller_identity" "current" {}
 
@@ -20,9 +17,7 @@ locals {
   issuer_host            = replace(var.bitbucket_oidc_issuer, "https://", "")
 }
 
-# ---------------------------------------------------------------------------
-# Build artifacts bucket.
-# ---------------------------------------------------------------------------
+# Build-artifacts bucket.
 resource "aws_s3_bucket" "artifacts" {
   bucket = "group5-procal-artifacts"
   tags   = merge(local.tags, { Name = "group5-procal-artifacts" })
@@ -55,9 +50,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "artifacts" {
   }
 }
 
-# ---------------------------------------------------------------------------
-# Per-app-repo deploy roles (assumed by each app's Bitbucket pipeline).
-# ---------------------------------------------------------------------------
+# Per-app deploy roles, assumed by each app's Bitbucket pipeline.
 data "aws_iam_policy_document" "app_trust" {
   for_each = var.app_repos
 
@@ -108,8 +101,8 @@ data "aws_iam_policy_document" "app_deploy" {
     resources = ["arn:aws:ssm:*:${data.aws_caller_identity.current.account_id}:parameter/group5-procal/*"]
   }
 
-  # boots ships as an SQS-triggered Lambda — its deploy role updates the function
-  # code instead of an EC2/SSM rollout. Emitted for boots only.
+  # boots is an SQS-triggered Lambda: its deploy role updates the function code
+  # instead of doing an EC2/SSM rollout.
   dynamic "statement" {
     for_each = each.key == "boots" ? [1] : []
     content {
