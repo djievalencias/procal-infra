@@ -7,7 +7,6 @@ module "maps_asg" {
   security_group_ids    = [local.s.sg_prod_maps_id]
   instance_profile_name = module.iam_maps.instance_profile_name
   instance_type         = "t3.micro"
-  key_name              = "Group2-aform-dedrick-keypair"
   root_volume_size      = 20
   app_port              = 5173
 }
@@ -21,7 +20,6 @@ module "dora_asg" {
   security_group_ids    = [local.s.sg_prod_dora_id]
   instance_profile_name = module.iam_dora.instance_profile_name
   instance_type         = "t3.micro"
-  key_name              = "Group2-aform-dedrick-keypair"
   root_volume_size      = 20
   app_port              = 8000
 }
