@@ -1,6 +1,6 @@
 resource "aws_iam_policy" "sqs_send" {
   name        = "${local.name_prefix}-sqs-send-policy"
-  description = "Publish domain events to the ${local.env} SQS queue (dora)."
+  description = "Publish domain events to the ${var.env} SQS queue (dora)."
   tags        = { Name = "${local.name_prefix}-sqs-send-policy" }
 
   policy = jsonencode({
@@ -16,7 +16,7 @@ resource "aws_iam_policy" "sqs_send" {
 
 resource "aws_iam_policy" "sqs_consume" {
   name        = "${local.name_prefix}-sqs-consume-policy"
-  description = "Consume domain events from the ${local.env} SQS queue (boots)."
+  description = "Consume domain events from the ${var.env} SQS queue (boots)."
   tags        = { Name = "${local.name_prefix}-sqs-consume-policy" }
 
   policy = jsonencode({

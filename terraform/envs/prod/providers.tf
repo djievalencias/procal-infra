@@ -14,12 +14,12 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project = "procal"
       Challenge   = "3"
       Group       = "5"
       Terraform   = "true"
       Owner       = var.owner
-      Environment = local.env
+      Environment = var.env
+      Project     = "procal"
     }
   }
 }

@@ -8,7 +8,7 @@ resource "aws_db_subnet_group" "this" {
 
 resource "aws_db_parameter_group" "this" {
   for_each = var.databases
-  name     = "${var.name_prefix}-${each.key}-db-parameter-group"
+  name     = "${var.name_prefix}-${each.key}-pg"
   family   = "postgres${each.value.engine_version}"
 
   parameter {
@@ -17,7 +17,7 @@ resource "aws_db_parameter_group" "this" {
   }
 
   tags = merge(var.tags, {
-    Name = "${var.name_prefix}-${each.key}-db-parameter-group"
+    Name = "${var.name_prefix}-${each.key}-pg"
   })
 }
 
