@@ -1,12 +1,10 @@
 variable "owner" {
   type        = string
-  default     = "Valencia"
   description = "Resource owner tag — one of: Sherly | Valencia | Dedrick."
 }
 
 variable "env" {
   type        = string
-  default     = "staging"
   description = "Environment name."
 }
 

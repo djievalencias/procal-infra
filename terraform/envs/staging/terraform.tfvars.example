@@ -1,5 +1,6 @@
 # Copy to terraform.tfvars (gitignored) if you need to override defaults.
 owner = "Dedrick" # Sherly | Valencia | Dedrick
+env = "staging"
 
 databases = {
   rds = {
@@ -9,7 +10,7 @@ databases = {
 }
 
 secrets = {
-  dora = { description = "dora DB password + JWT secret (filled out-of-band)." }
+  dora = { description = "dora DB password + JWT secret." }
 }
 
 queues = {
