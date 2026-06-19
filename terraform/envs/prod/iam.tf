@@ -34,31 +34,31 @@ module "iam_maps" {
   source      = "../../modules/instance-iam"
   name_prefix = local.name_prefix
   service     = "maps"
-  policy_arns = [
-    local.s.ssm_access_policy_arn,
-    local.s.s3_read_policy_arns["maps"],
-  ]
+  policy_arns = {
+    ssm = local.s.ssm_access_policy_arn
+    s3  = local.s.s3_read_policy_arns["maps"]
+  }
 }
 
 module "iam_dora" {
   source      = "../../modules/instance-iam"
   name_prefix = local.name_prefix
   service     = "dora"
-  policy_arns = [
-    local.s.ssm_access_policy_arn,
-    local.s.s3_read_policy_arns["dora"],
-    module.secrets.read_policy_arns["dora"],
-    aws_iam_policy.sqs_send.arn,
-  ]
+  policy_arns = {
+    ssm    = local.s.ssm_access_policy_arn
+    s3     = local.s.s3_read_policy_arns["dora"]
+    secret = module.secrets.read_policy_arns["dora"]
+    sqs    = aws_iam_policy.sqs_send.arn
+  }
 }
 
 module "iam_boots" {
   source      = "../../modules/instance-iam"
   name_prefix = local.name_prefix
   service     = "boots"
-  policy_arns = [
-    local.s.ssm_access_policy_arn,
-    local.s.s3_read_policy_arns["boots"],
-    aws_iam_policy.sqs_consume.arn,
-  ]
+  policy_arns = {
+    ssm    = local.s.ssm_access_policy_arn
+    s3     = local.s.s3_read_policy_arns["boots"]
+    sqs    = aws_iam_policy.sqs_consume.arn
+  }
 }
