@@ -1,7 +1,31 @@
-# compute.tf — app compute for the PROD environment.
-#
-# P2: add the maps + dora ASGs here via module.service-asg (launch template +
-# user_data + target group + scaling).
+module "maps_asg" {
+  source                = "../../modules/service-asg"
+  name_prefix           = local.name_prefix
+  service               = "maps"
+  vpc_id                = local.s.vpc_id
+  subnet_ids            = local.s.prod_private_subnet_ids
+  security_group_ids    = [local.s.sg_prod_maps_id]
+  instance_profile_name = module.iam_maps.instance_profile_name
+  instance_type         = "t3.micro"
+  key_name              = "Group2-aform-dedrick-keypair"
+  root_volume_size      = 20
+  app_port              = 5173
+}
+
+module "dora_asg" {
+  source                = "../../modules/service-asg"
+  name_prefix           = local.name_prefix
+  service               = "dora"
+  vpc_id                = local.s.vpc_id
+  subnet_ids            = local.s.prod_private_subnet_ids
+  security_group_ids    = [local.s.sg_prod_dora_id]
+  instance_profile_name = module.iam_dora.instance_profile_name
+  instance_type         = "t3.micro"
+  key_name              = "Group2-aform-dedrick-keypair"
+  root_volume_size      = 20
+  app_port              = 8000
+}
+
 #
 # boots Lambda — the module is BUILT + tested (../../modules/boots, owned by P1).
 # Left COMMENTED until P3's sns-sqs queue + the SMTP secret exist and are exported
