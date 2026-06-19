@@ -1,6 +1,13 @@
 # Copy to terraform.tfvars (gitignored) if you need to override defaults.
 owner = "Dedrick" # Sherly | Valencia | Dedrick
 
+databases = {
+  rds = {
+    instance_class    = "db.t4g.micro"
+    allocated_storage = 20
+  }
+}
+
 secrets = {
   dora = { description = "dora DB password + JWT secret (filled out-of-band)." }
 }

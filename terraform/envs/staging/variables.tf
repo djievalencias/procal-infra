@@ -10,16 +10,20 @@ variable "env" {
   description = "Environment name."
 }
 
-variable "rds_instance_class" {
-  type        = string
-  default     = "db.t4g.micro"
-  description = "RDS instance class."
-}
-
-variable "rds_allocated_storage" {
-  type        = number
-  default     = 20
-  description = "RDS allocated storage (GB)."
+variable "databases" {
+  type = map(object({
+    instance_class          = string
+    allocated_storage       = number
+    max_allocated_storage   = optional(number, 100)
+    engine_version          = optional(string, "16")
+    multi_az                = optional(bool, false)
+    master_username         = optional(string, "procal")
+    backup_retention_period = optional(number, 7)
+    deletion_protection     = optional(bool, false)
+    skip_final_snapshot     = optional(bool, true)
+    apply_immediately       = optional(bool, true)
+  }))
+  description = "Databases to create, keyed by database name."
 }
 
 variable "secrets" {

@@ -1,5 +1,5 @@
 output "rds_endpoint" {
-  value       = module.data.db_endpoint
+  value       = module.data.db_endpoints["rds"]
   description = "Staging RDS endpoint"
 }
 
