@@ -33,8 +33,9 @@ variable "instance_type" {
 }
 
 variable "key_name" {
-  description = "EC2 keypair name (account-mandated: Group2-aform-dedrick-keypair)."
+  description = "EC2 keypair name"
   type        = string
+  default     = null
 }
 
 variable "root_volume_size" {

@@ -41,7 +41,7 @@ resource "aws_iam_policy" "s3_read" {
   for_each    = toset(local.artifact_services)
   name        = "${var.name_prefix}-${each.key}-s3-policy"
   description = "Read ${each.key}'s build artifacts from the shared artifacts bucket."
-  tags        = { Name = "${var.name_prefix}-${each.key}-s3-policy", Service = each.key }
+  tags        = { Name = "${var.name_prefix}-${each.key}-s3-policy" }
 
   policy = jsonencode({
     Version = "2012-10-17"

@@ -3,7 +3,6 @@ module "maps_ec2" {
   name_prefix                 = local.name_prefix
   service                     = "maps"
   instance_type               = "t3.small"
-  key_name                    = "Group2-aform-dedrick-keypair"
   root_volume_size            = 20
   subnet_id                   = local.s.staging_private_subnet_ids[0]
   security_group_ids          = [local.s.sg_staging_maps_id]
@@ -16,7 +15,6 @@ module "dora_ec2" {
   name_prefix                 = local.name_prefix
   service                     = "dora"
   instance_type               = "t3.micro"
-  key_name                    = "Group2-aform-dedrick-keypair"
   root_volume_size            = 20
   subnet_id                   = local.s.staging_private_subnet_ids[0]
   security_group_ids          = [local.s.sg_staging_dora_id]
