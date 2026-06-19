@@ -15,12 +15,13 @@ terraform/
     instance-iam/   # per-service EC2 role + instance profile               [P2]
     service-asg/    # prod launch template (+user_data) + ASG + target group[P2]
     boots/          # boots Lambda (placeholder zip) + exec role + SQS event-source[P1 ✅]
-    data/           # RDS (RDS-managed master password) [P3 ✅] · secrets [P3]
+    data/           # RDS (RDS-managed master password)              [P3 ✅]
     sns-sqs/        # event backbone: SNS topic + SQS + DLQ                  [P3 ✅]
+    secrets/        # per-service app-cred Secrets Manager containers   [P3 ✅]
   user-data/        # cloud-init templates (maps.sh.tftpl, dora.sh.tftpl)   [P2]
   shared/           # network + zones/ACM data sources + ssm policy + OUTPUTS[P1 ✅]
   envs/staging/     # compute.tf [P2] · data.tf [P3 ✅] · edge.tf [P3] · main.tf [P1]
-  envs/prod/        # compute.tf [P2] · data.tf [P3] · edge.tf [P3] · main.tf [P1]
+  envs/prod/        # compute.tf [P2] · data.tf [P3 ✅] · edge.tf [P3] · main.tf [P1]
 ```
 > Shared VPC (`vpc-0a88d76ecbe3bd0ac`), its IGW, the NAT (`nat-043adccf5f5b83237`),
 > the Route 53 zones, and the ACM cert are **referenced (data sources), never created.**
