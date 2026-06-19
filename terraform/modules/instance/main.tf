@@ -19,13 +19,13 @@ data "aws_ami" "ubuntu" {
 }
 
 resource "aws_instance" "this" {
-  ami                    = data.aws_ami.ubuntu.id
-  instance_type          = var.instance_type
-  subnet_id              = var.subnet_id
-  vpc_security_group_ids = var.security_group_ids
-  iam_instance_profile   = var.instance_profile_name
-  key_name               = var.key_name
-  user_data              = var.user_data
+  ami                         = data.aws_ami.ubuntu.id
+  instance_type               = var.instance_type
+  subnet_id                   = var.subnet_id
+  vpc_security_group_ids      = var.security_group_ids
+  iam_instance_profile        = var.instance_profile_name
+  key_name                    = var.key_name
+  user_data                   = var.user_data
   associate_public_ip_address = var.associate_public_ip_address
 
   metadata_options {

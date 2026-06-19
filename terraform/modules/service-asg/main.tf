@@ -50,7 +50,7 @@ resource "aws_launch_template" "this" {
 
   tag_specifications {
     resource_type = "instance"
-    tags          = { Name    = "${local.name}-ec2" }
+    tags          = { Name = "${local.name}-ec2" }
   }
 
   lifecycle {

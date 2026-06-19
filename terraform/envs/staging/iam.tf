@@ -57,8 +57,8 @@ module "iam_boots" {
   name_prefix = local.name_prefix
   service     = "boots"
   policy_arns = {
-    ssm    = local.s.ssm_access_policy_arn
-    s3     = local.s.s3_read_policy_arns["boots"]
-    sqs    = aws_iam_policy.sqs_consume.arn
+    ssm = local.s.ssm_access_policy_arn
+    s3  = local.s.s3_read_policy_arns["boots"]
+    sqs = aws_iam_policy.sqs_consume.arn
   }
 }
