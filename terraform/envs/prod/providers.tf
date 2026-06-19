@@ -18,7 +18,8 @@ provider "aws" {
       Group       = "5"
       Terraform   = "true"
       Owner       = var.owner
-      Environment = "prod"
+      Environment = var.env
+      Project     = "procal"
     }
   }
 }

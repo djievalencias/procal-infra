@@ -1,5 +1,25 @@
 variable "owner" {
   type        = string
-  default     = "Dedrick"
   description = "Resource owner tag — one of: Sherly | Valencia | Dedrick."
+}
+
+variable "env" {
+  type        = string
+  description = "Environment name."
+}
+
+variable "databases" {
+  type = map(object({
+    instance_class          = string
+    allocated_storage       = number
+    max_allocated_storage   = optional(number, 100)
+    engine_version          = optional(string, "16")
+    multi_az                = optional(bool, false)
+    master_username         = optional(string, "procal")
+    backup_retention_period = optional(number, 7)
+    deletion_protection     = optional(bool, false)
+    skip_final_snapshot     = optional(bool, true)
+    apply_immediately       = optional(bool, true)
+  }))
+  description = "Databases to create, keyed by database name."
 }
