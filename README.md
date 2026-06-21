@@ -23,14 +23,19 @@ terraform/
   envs/staging/     # compute.tf [P2 ✅] · data/events/secrets/iam.tf [P3 ✅] · edge.tf [P3 TODO]
   envs/prod/        # compute.tf [P2 ✅] · data/events/secrets/iam/edge.tf [P3 ✅]
 ```
-> Shared VPC (`vpc-0a88d76ecbe3bd0ac`), its IGW, the NAT (`nat-043adccf5f5b83237`),
-> the Route 53 zones, and the ACM cert are **referenced (data sources), never created.**
+> The procal **VPC is self-owned** (`10.20.0.0/16`): the `network` module creates
+> the VPC + IGW + a single NAT gateway + subnets/route tables + security groups,
+> plus a `mgmt-public` subnet that hosts the NAT and a dedicated **OpenVPN** box
+> (in `shared/vpn.tf`) — the OpenVPN client CIDR (`10.8.0.0/24`) is the new
+> `staging_vpn_cidr`. The Route 53 zones and the ACM cert are still **referenced
+> (data sources), never created.**
 
-> **Status (2026-06-19):** `bootstrap` and `shared` are **applied** to AWS;
-> `shared` plans clean. The env roots (`compute`/`data`/`events`/`secrets`/`edge`)
-> are written and read the live shared outputs, but the env stacks have not all
-> been applied end-to-end yet. Outstanding: the `user_data` self-deploy (P2),
-> `envs/staging/edge.tf` (P3), boots wiring, and `tests/` for the new modules.
+> **Status (2026-06-21):** `bootstrap` is applied. `shared` was **destroyed and
+> is being re-pivoted to the self-owned VPC** — the rewritten `network` module +
+> `vpn.tf` are written and `validate`/`test`-green, but **not yet re-applied**.
+> Outstanding: re-apply `shared` then the env stacks, install OpenVPN over SSM +
+> add the client-CIDR→ENI routes, the `user_data` self-deploy (P2),
+> `envs/staging/edge.tf` (P3), and boots wiring.
 
 ---
 
@@ -42,9 +47,10 @@ root is split into `compute.tf` / `data.tf` / `events.tf` / `secrets.tf` /
 `iam.tf` / `edge.tf` so P2 and P3 don't collide in one file.
 
 ## ✅ P1 — Foundation & Network (DONE)
-On `main` and **applied**: the state bucket, the `network` module (subnets / route
-tables / security groups for staging + prod, referencing the existing VPC + NAT),
-and `shared/` which exports the contract below (incl. the per-service IAM policy
+On `main`: the state bucket, the `network` module (self-owned VPC + IGW + single
+NAT + subnets / route tables / security groups for staging + prod, plus the
+mgmt-public subnet + OpenVPN SG), and `shared/` which adds the OpenVPN EC2
+(`vpn.tf`) and exports the contract below (incl. the per-service IAM policy
 ARNs from `shared/iam.tf`). `bootstrap` also creates the **CI/CD identity** (the
 `group5-procal-artifacts` bucket + the per-app Bitbucket OIDC **deploy** roles
 `group5-procal-deploy-{maps,dora,boots}-role`, via `modules/ci-oidc`) — it lives in
@@ -70,7 +76,7 @@ so P2/P3 just add `compute.tf` / `data.tf` / `edge.tf` next to the existing `mai
 
 | Output | What it is |
 |--------|------------|
-| `vpc_id`, `vpc_cidr` | the shared VPC |
+| `vpc_id`, `vpc_cidr` | the self-owned procal VPC (`10.20.0.0/16`) |
 | `staging_private_subnet_ids` | staging subnets (2) |
 | `prod_public_subnet_ids`, `prod_private_subnet_ids` | prod subnets (2 each) |
 | `sg_staging_{maps,dora,rds}_id` | staging security groups |
@@ -168,7 +174,8 @@ locals { s = data.terraform_remote_state.shared.outputs }
 
 ## Tests
 P1 configs ship native `terraform test` unit suites under their `tests/` dir.
-They run **plan-only against a fully mocked AWS provider** — no credentials, no
+They run **against a fully mocked AWS provider** (mostly `plan`; a couple of
+network assertions use a mocked `apply` for computed ids) — no credentials, no
 real resources, no network — so anyone (and CI) can run them:
 ```
 cd terraform/modules/network && terraform init -backend=false && terraform test

@@ -4,25 +4,31 @@ variable "owner" {
   description = "Resource Owner tag — one of: Sherly | Valencia | Dedrick."
 }
 
-variable "vpc_id" {
+variable "vpc_cidr" {
   type        = string
-  default     = "vpc-0a88d76ecbe3bd0ac"
-  description = "Shared learner VPC to reference (NOT create)."
-}
-
-variable "nat_gateway_id" {
-  type        = string
-  default     = "nat-043adccf5f5b83237"
-  description = "Shared NAT gateway used by the private route tables (referenced, not created)."
+  default     = "10.20.0.0/16"
+  description = "CIDR for the self-owned procal VPC."
 }
 
 variable "staging_vpn_cidr" {
   type        = string
-  default     = "172.31.235.191/32"
-  description = "OpenVPN client source allowed into staging + SSH on both envs."
+  default     = "10.8.0.0/24"
+  description = "OpenVPN client CIDR allowed into staging + SSH on both envs."
 }
 
 variable "name_prefix" {
   type    = string
   default = "group5-procal"
+}
+
+variable "openvpn_instance_type" {
+  type        = string
+  default     = "t3.micro"
+  description = "Instance type for the OpenVPN box."
+}
+
+variable "openvpn_key_name" {
+  type        = string
+  default     = null
+  description = "Optional EC2 key pair for the OpenVPN box. Null = SSM-only access."
 }

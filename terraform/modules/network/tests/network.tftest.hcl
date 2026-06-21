@@ -5,26 +5,29 @@
 mock_provider "aws" {}
 
 variables {
-  vpc_id           = "vpc-test000000000000"
-  nat_gateway_id   = "nat-test000000000000"
-  staging_vpn_cidr = "10.0.0.42/32"
+  vpc_cidr         = "10.20.0.0/16"
+  staging_vpn_cidr = "10.8.0.0/24"
   tags             = { Project = "procal" }
 }
 
-# The six per-env subnets exist with the audited CIDRs/AZs.
+# The seven subnets exist with the audited CIDRs/AZs (mgmt-public + per-env).
 run "subnets_count_and_cidrs" {
   command = plan
 
   assert {
-    condition     = length(aws_subnet.this) == 6
-    error_message = "Expected exactly 6 subnets (2 staging-private, 2 prod-public, 2 prod-private)."
+    condition     = length(aws_subnet.this) == 7
+    error_message = "Expected exactly 7 subnets (mgmt-public, 2 staging-private, 2 prod-public, 2 prod-private)."
   }
   assert {
-    condition     = aws_subnet.this["staging-private-3a"].cidr_block == "172.31.157.0/26"
+    condition     = aws_subnet.this["mgmt-public-3a"].cidr_block == "10.20.0.0/24"
+    error_message = "mgmt-public-3a CIDR drifted."
+  }
+  assert {
+    condition     = aws_subnet.this["staging-private-3a"].cidr_block == "10.20.10.0/24"
     error_message = "staging-private-3a CIDR drifted."
   }
   assert {
-    condition     = aws_subnet.this["prod-private-3b"].cidr_block == "172.31.156.192/26"
+    condition     = aws_subnet.this["prod-private-3b"].cidr_block == "10.20.31.0/24"
     error_message = "prod-private-3b CIDR drifted."
   }
   assert {
@@ -33,21 +36,41 @@ run "subnets_count_and_cidrs" {
   }
 }
 
-# Private route tables egress via the shared NAT (referenced, not created).
-run "private_routes_use_shared_nat" {
-  command = plan
+# Private route tables egress via the self-owned NAT; public RT goes to the IGW.
+# command = apply: NAT/IGW ids are computed, so equality is only known post-plan
+# (mock_provider generates the ids; still no real AWS calls).
+run "private_routes_use_nat" {
+  command = apply
 
   assert {
-    condition     = aws_route.prod_private_nat.nat_gateway_id == var.nat_gateway_id
-    error_message = "Prod private default route must point at the shared NAT gateway."
+    condition     = aws_route.prod_private_nat.nat_gateway_id == aws_nat_gateway.this.id
+    error_message = "Prod private default route must point at the NAT gateway."
   }
   assert {
-    condition     = aws_route.staging_private_nat.nat_gateway_id == var.nat_gateway_id
-    error_message = "Staging private default route must point at the shared NAT gateway."
+    condition     = aws_route.staging_private_nat.nat_gateway_id == aws_nat_gateway.this.id
+    error_message = "Staging private default route must point at the NAT gateway."
   }
   assert {
-    condition     = aws_route.prod_public_inet.destination_cidr_block == "0.0.0.0/0"
-    error_message = "Prod public route must default-route to the IGW."
+    condition     = aws_route.public_inet.gateway_id == aws_internet_gateway.this.id
+    error_message = "Public route must default-route to the IGW."
+  }
+}
+
+# The NAT lives in mgmt-public and OpenVPN is udp/1194 from the internet.
+run "mgmt_nat_and_openvpn" {
+  command = apply
+
+  assert {
+    condition     = aws_nat_gateway.this.subnet_id == aws_subnet.this["mgmt-public-3a"].id
+    error_message = "NAT gateway must sit in the mgmt-public subnet."
+  }
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.openvpn_udp.from_port == 1194 && aws_vpc_security_group_ingress_rule.openvpn_udp.ip_protocol == "udp"
+    error_message = "OpenVPN must expose udp/1194."
+  }
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.openvpn_udp.cidr_ipv4 == "0.0.0.0/0"
+    error_message = "OpenVPN udp/1194 must be reachable from the internet."
   }
 }
 

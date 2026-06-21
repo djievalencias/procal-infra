@@ -5,7 +5,16 @@
 # Network internals are covered by modules/network/tests; here we assert the
 # shared-specific resources + the *shape* of the outputs contract P2/P3 consume.
 
-mock_provider "aws" {}
+# Valid JSON / ARN defaults so the openvpn_iam (instance-iam) module's IAM data
+# sources pass the provider's validators (mock strings otherwise fail them).
+mock_provider "aws" {
+  mock_data "aws_iam_policy_document" {
+    defaults = { json = jsonencode({ Version = "2012-10-17", Statement = [] }) }
+  }
+  mock_data "aws_iam_policy" {
+    defaults = { arn = "arn:aws:iam::092201262369:policy/LearnerRoleBoundary-Ch1" }
+  }
+}
 
 run "ssm_policy_is_customer_managed" {
   command = plan

@@ -1,13 +1,28 @@
 # Exported for the shared root and (via terraform_remote_state) the env roots.
 
 output "vpc_id" {
-  value       = data.aws_vpc.shared.id
-  description = "Shared VPC id."
+  value       = aws_vpc.this.id
+  description = "Procal VPC id."
 }
 
 output "vpc_cidr" {
-  value       = data.aws_vpc.shared.cidr_block
-  description = "Shared VPC CIDR."
+  value       = aws_vpc.this.cidr_block
+  description = "Procal VPC CIDR."
+}
+
+output "nat_gateway_id" {
+  value       = aws_nat_gateway.this.id
+  description = "Single NAT gateway id (private subnets' default route)."
+}
+
+output "mgmt_public_subnet_id" {
+  value       = aws_subnet.this["mgmt-public-3a"].id
+  description = "Public subnet hosting the NAT gateway and OpenVPN box."
+}
+
+output "sg_openvpn_id" {
+  value       = aws_security_group.openvpn.id
+  description = "OpenVPN server security group id."
 }
 
 output "staging_private_subnet_ids" {

@@ -11,11 +11,10 @@ locals {
   }
 }
 
-# Per-env network. vpc_id/nat_gateway_id default to the existing shared resources.
+# Per-env network. Self-owned VPC (10.20.0.0/16) + IGW + single NAT + subnets/RTs.
 module "network" {
   source           = "../modules/network"
-  vpc_id           = var.vpc_id
-  nat_gateway_id   = var.nat_gateway_id
+  vpc_cidr         = var.vpc_cidr
   staging_vpn_cidr = var.staging_vpn_cidr
   tags             = local.tags
 }

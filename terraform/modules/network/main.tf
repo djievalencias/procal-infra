@@ -1,39 +1,45 @@
-# Per-env subnets, route tables, and security groups in the shared VPC.
-# The VPC, IGW, and NAT are referenced (data sources), not created here.
+# Self-owned VPC for procal: VPC + IGW + single NAT, plus per-env subnets,
+# route tables, and security groups. (v2 pivot: this module used to reference a
+# shared learner VPC; it now creates its own.)
+#
+# A dedicated mgmt-public subnet hosts the NAT gateway and the OpenVPN box.
 
 locals {
   name = "group5-procal"
   tags = merge(var.tags, { Project = "procal", ManagedBy = "terraform" })
 
-  # Subnets keyed by name.
+  # Subnets keyed by name. mgmt-public carries shared infra (NAT, OpenVPN).
   subnets = {
-    "staging-private-3a" = { cidr = "172.31.157.0/26", az = "ap-southeast-3a", env = "staging", tier = "private" }
-    "staging-private-3b" = { cidr = "172.31.157.64/26", az = "ap-southeast-3b", env = "staging", tier = "private" }
-    "prod-public-3a"     = { cidr = "172.31.156.0/26", az = "ap-southeast-3a", env = "prod", tier = "public" }
-    "prod-public-3b"     = { cidr = "172.31.156.64/26", az = "ap-southeast-3b", env = "prod", tier = "public" }
-    "prod-private-3a"    = { cidr = "172.31.156.128/26", az = "ap-southeast-3a", env = "prod", tier = "private" }
-    "prod-private-3b"    = { cidr = "172.31.156.192/26", az = "ap-southeast-3b", env = "prod", tier = "private" }
+    "mgmt-public-3a"     = { cidr = "10.20.0.0/24", az = "ap-southeast-3a", env = "mgmt", tier = "public" }
+    "staging-private-3a" = { cidr = "10.20.10.0/24", az = "ap-southeast-3a", env = "staging", tier = "private" }
+    "staging-private-3b" = { cidr = "10.20.11.0/24", az = "ap-southeast-3b", env = "staging", tier = "private" }
+    "prod-public-3a"     = { cidr = "10.20.20.0/24", az = "ap-southeast-3a", env = "prod", tier = "public" }
+    "prod-public-3b"     = { cidr = "10.20.21.0/24", az = "ap-southeast-3b", env = "prod", tier = "public" }
+    "prod-private-3a"    = { cidr = "10.20.30.0/24", az = "ap-southeast-3a", env = "prod", tier = "private" }
+    "prod-private-3b"    = { cidr = "10.20.31.0/24", az = "ap-southeast-3b", env = "prod", tier = "private" }
   }
 }
 
-# Shared VPC and IGW: referenced, not created.
-data "aws_vpc" "shared" {
-  id = var.vpc_id
+# VPC + IGW.
+resource "aws_vpc" "this" {
+  cidr_block           = var.vpc_cidr
+  enable_dns_support   = true
+  enable_dns_hostnames = true
+  tags                 = merge(local.tags, { Name = "${local.name}-vpc" })
 }
 
-data "aws_internet_gateway" "shared" {
-  filter {
-    name   = "attachment.vpc-id"
-    values = [var.vpc_id]
-  }
+resource "aws_internet_gateway" "this" {
+  vpc_id = aws_vpc.this.id
+  tags   = merge(local.tags, { Name = "${local.name}-igw" })
 }
 
-# Subnets.
+# Subnets. Public subnets auto-assign a public IP.
 resource "aws_subnet" "this" {
-  for_each          = local.subnets
-  vpc_id            = data.aws_vpc.shared.id
-  cidr_block        = each.value.cidr
-  availability_zone = each.value.az
+  for_each                = local.subnets
+  vpc_id                  = aws_vpc.this.id
+  cidr_block              = each.value.cidr
+  availability_zone       = each.value.az
+  map_public_ip_on_launch = each.value.tier == "public"
 
   tags = merge(local.tags, {
     Name        = "${local.name}-${each.key}"
@@ -42,44 +48,57 @@ resource "aws_subnet" "this" {
   })
 }
 
-# Route tables: prod-public to the IGW, private subnets to the NAT.
-resource "aws_route_table" "prod_public" {
-  vpc_id = data.aws_vpc.shared.id
-  tags   = merge(local.tags, { Name = "${local.name}-prod-public-rt", Environment = "prod" })
+# Single NAT gateway in mgmt-public, shared by all private route tables.
+resource "aws_eip" "nat" {
+  domain = "vpc"
+  tags   = merge(local.tags, { Name = "${local.name}-nat-eip" })
 }
 
-resource "aws_route" "prod_public_inet" {
-  route_table_id         = aws_route_table.prod_public.id
+resource "aws_nat_gateway" "this" {
+  allocation_id = aws_eip.nat.id
+  subnet_id     = aws_subnet.this["mgmt-public-3a"].id
+  tags          = merge(local.tags, { Name = "${local.name}-nat" })
+  depends_on    = [aws_internet_gateway.this]
+}
+
+# One public route table (IGW) for every public subnet; private RTs egress via NAT.
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.this.id
+  tags   = merge(local.tags, { Name = "${local.name}-public-rt" })
+}
+
+resource "aws_route" "public_inet" {
+  route_table_id         = aws_route_table.public.id
   destination_cidr_block = "0.0.0.0/0"
-  gateway_id             = data.aws_internet_gateway.shared.id
+  gateway_id             = aws_internet_gateway.this.id
 }
 
 resource "aws_route_table" "prod_private" {
-  vpc_id = data.aws_vpc.shared.id
+  vpc_id = aws_vpc.this.id
   tags   = merge(local.tags, { Name = "${local.name}-prod-private-rt", Environment = "prod" })
 }
 
 resource "aws_route" "prod_private_nat" {
   route_table_id         = aws_route_table.prod_private.id
   destination_cidr_block = "0.0.0.0/0"
-  nat_gateway_id         = var.nat_gateway_id
+  nat_gateway_id         = aws_nat_gateway.this.id
 }
 
 resource "aws_route_table" "staging_private" {
-  vpc_id = data.aws_vpc.shared.id
+  vpc_id = aws_vpc.this.id
   tags   = merge(local.tags, { Name = "${local.name}-staging-private-rt", Environment = "staging" })
 }
 
 resource "aws_route" "staging_private_nat" {
   route_table_id         = aws_route_table.staging_private.id
   destination_cidr_block = "0.0.0.0/0"
-  nat_gateway_id         = var.nat_gateway_id
+  nat_gateway_id         = aws_nat_gateway.this.id
 }
 
-resource "aws_route_table_association" "prod_public" {
-  for_each       = { for k, v in local.subnets : k => v if v.env == "prod" && v.tier == "public" }
+resource "aws_route_table_association" "public" {
+  for_each       = { for k, v in local.subnets : k => v if v.tier == "public" }
   subnet_id      = aws_subnet.this[each.key].id
-  route_table_id = aws_route_table.prod_public.id
+  route_table_id = aws_route_table.public.id
 }
 
 resource "aws_route_table_association" "prod_private" {
@@ -97,11 +116,32 @@ resource "aws_route_table_association" "staging_private" {
 # Security groups. Egress open; ingress references peer SGs where possible.
 # Staging is VPN only; prod sits behind ALBs.
 
+# OpenVPN server: udp/1194 from the internet. Admin is via SSM, so no SSH ingress.
+resource "aws_security_group" "openvpn" {
+  name        = "${local.name}-openvpn-sg"
+  description = "OpenVPN server ingress (udp 1194 from internet)."
+  vpc_id      = aws_vpc.this.id
+  tags        = merge(local.tags, { Name = "${local.name}-openvpn-sg", Environment = "mgmt" })
+}
+resource "aws_vpc_security_group_ingress_rule" "openvpn_udp" {
+  security_group_id = aws_security_group.openvpn.id
+  ip_protocol       = "udp"
+  from_port         = 1194
+  to_port           = 1194
+  cidr_ipv4         = "0.0.0.0/0"
+  description       = "OpenVPN udp/1194 from internet"
+}
+resource "aws_vpc_security_group_egress_rule" "openvpn_all" {
+  security_group_id = aws_security_group.openvpn.id
+  ip_protocol       = "-1"
+  cidr_ipv4         = "0.0.0.0/0"
+}
+
 # prod public ALB: 80/443 from the internet
 resource "aws_security_group" "prod_pubalb" {
   name        = "${local.name}-prod-pubalb-sg"
   description = "prod maps public ALB ingress (internet)."
-  vpc_id      = data.aws_vpc.shared.id
+  vpc_id      = aws_vpc.this.id
   tags        = merge(local.tags, { Name = "${local.name}-prod-pubalb-sg", Environment = "prod" })
 }
 resource "aws_vpc_security_group_ingress_rule" "prod_pubalb_https" {
@@ -130,7 +170,7 @@ resource "aws_vpc_security_group_egress_rule" "prod_pubalb_all" {
 resource "aws_security_group" "prod_internal_alb" {
   name        = "${local.name}-prod-internal-alb-sg"
   description = "prod internal ALB ingress from maps (private maps to dora)."
-  vpc_id      = data.aws_vpc.shared.id
+  vpc_id      = aws_vpc.this.id
   tags        = merge(local.tags, { Name = "${local.name}-prod-internal-alb-sg", Environment = "prod" })
 }
 resource "aws_vpc_security_group_ingress_rule" "prod_internal_alb_from_maps" {
@@ -151,7 +191,7 @@ resource "aws_vpc_security_group_egress_rule" "prod_internal_alb_all" {
 resource "aws_security_group" "prod_maps" {
   name        = "${local.name}-prod-maps-sg"
   description = "prod maps ingress from the public ALB."
-  vpc_id      = data.aws_vpc.shared.id
+  vpc_id      = aws_vpc.this.id
   tags        = merge(local.tags, { Name = "${local.name}-prod-maps-sg", Environment = "prod" })
 }
 resource "aws_vpc_security_group_ingress_rule" "prod_maps_from_pubalb" {
@@ -180,7 +220,7 @@ resource "aws_vpc_security_group_egress_rule" "prod_maps_all" {
 resource "aws_security_group" "prod_dora" {
   name        = "${local.name}-prod-dora-sg"
   description = "prod dora ingress from maps and dora public ALB."
-  vpc_id      = data.aws_vpc.shared.id
+  vpc_id      = aws_vpc.this.id
   tags        = merge(local.tags, { Name = "${local.name}-prod-dora-sg", Environment = "prod" })
 }
 resource "aws_vpc_security_group_ingress_rule" "prod_dora_from_internal_alb" {
@@ -217,7 +257,7 @@ resource "aws_vpc_security_group_egress_rule" "prod_dora_all" {
 resource "aws_security_group" "prod_rds" {
   name        = "${local.name}-prod-rds-sg"
   description = "prod RDS ingress from dora."
-  vpc_id      = data.aws_vpc.shared.id
+  vpc_id      = aws_vpc.this.id
   tags        = merge(local.tags, { Name = "${local.name}-prod-rds-sg", Environment = "prod" })
 }
 resource "aws_vpc_security_group_ingress_rule" "prod_rds_from_dora" {
@@ -238,7 +278,7 @@ resource "aws_vpc_security_group_egress_rule" "prod_rds_all" {
 resource "aws_security_group" "staging_maps" {
   name        = "${local.name}-staging-maps-sg"
   description = "staging maps ingress from the VPN."
-  vpc_id      = data.aws_vpc.shared.id
+  vpc_id      = aws_vpc.this.id
   tags        = merge(local.tags, { Name = "${local.name}-staging-maps-sg", Environment = "staging" })
 }
 resource "aws_vpc_security_group_ingress_rule" "staging_maps_app" {
@@ -267,7 +307,7 @@ resource "aws_vpc_security_group_egress_rule" "staging_maps_all" {
 resource "aws_security_group" "staging_dora" {
   name        = "${local.name}-staging-dora-sg"
   description = "staging dora ingress from maps and the VPN."
-  vpc_id      = data.aws_vpc.shared.id
+  vpc_id      = aws_vpc.this.id
   tags        = merge(local.tags, { Name = "${local.name}-staging-dora-sg", Environment = "staging" })
 }
 resource "aws_vpc_security_group_ingress_rule" "staging_dora_from_maps" {
@@ -304,7 +344,7 @@ resource "aws_vpc_security_group_egress_rule" "staging_dora_all" {
 resource "aws_security_group" "staging_rds" {
   name        = "${local.name}-staging-rds-sg"
   description = "staging RDS ingress from dora."
-  vpc_id      = data.aws_vpc.shared.id
+  vpc_id      = aws_vpc.this.id
   tags        = merge(local.tags, { Name = "${local.name}-staging-rds-sg", Environment = "staging" })
 }
 resource "aws_vpc_security_group_ingress_rule" "staging_rds_from_dora" {
