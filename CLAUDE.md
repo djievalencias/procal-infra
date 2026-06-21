@@ -1,0 +1,119 @@
+# CLAUDE.md — procal-infra (v2)
+
+Guidance for Claude Code (and humans) working in this repo. Read this before
+making changes. The full build spec lives in [README.md](README.md); this file
+captures the invariants and conventions that must not be broken.
+
+## What this is
+
+`procal-infra` v2 is a **from-scratch, Terraform-only** rewrite of the group5
+"procal" infrastructure (the `maps`, `dora`, and `boots` apps). **No Ansible, no
+Packer, no baked AMIs** — instances boot a stock AL2023 AMI + cloud-init
+`user_data`. The pre-rewrite IaC is preserved on branch `archive/pre-rewrite`.
+
+- **AWS account:** `092201262369` · **region:** `ap-southeast-3`
+- **Local apply identity:** the SSO profile `092201262369_AWS-Learners-Permission`
+  (`export AWS_PROFILE=092201262369_AWS-Learners-Permission` first; `providers.tf`
+  pins the region, **not** the profile). This identity can manage VPC/IAM and read
+  Route 53 + ACM locally. If a command says "no valid credential sources," run
+  `aws sso login --profile 092201262369_AWS-Learners-Permission`.
+- **Team:** Dedrick (network/shared/CI), Sherly (instance-iam + per-service IAM),
+  Valencia (RDS / sns-sqs / secrets). Set the `owner` tfvar to your name.
+
+## Repo layout
+
+```
+terraform/
+  bootstrap/         # S3 state bucket + ci-oidc (Bitbucket OIDC deploy roles, artifacts bucket). LOCAL state.
+  modules/
+    network/         # self-owned VPC + IGW + single NAT + subnets/RTs + SGs + OpenVPN SG
+    instance-iam/    # per-service EC2 role + instance profile (boundary + customer policies)
+    instance/        # single EC2 instance (staging)
+    service-asg/     # launch template + ASG + target groups (prod)
+    data/            # RDS (manage_master_user_password=true)
+    sns-sqs/         # SNS topic + SQS + DLQ
+    secrets/         # Secrets Manager containers
+    ci-oidc/         # Bitbucket OIDC deploy roles + artifacts bucket
+    boots/           # boots Lambda (placeholder zip; app repo owns the code)
+  shared/            # calls module.network; zones/ACM data sources; ssm + per-svc IAM; vpn.tf (OpenVPN EC2); OUTPUTS = the contract
+  envs/staging/      # compute/data/events/secrets/iam(.tf); reads shared via terraform_remote_state
+  envs/prod/         # compute/data/events/secrets/iam/edge(.tf)
+```
+
+## The contract
+
+Env roots **never** reference each other or hardcode ids — they read everything
+from `terraform/shared/outputs.tf` via `data.terraform_remote_state.shared`
+(aliased `local.s`). **When you change `shared/outputs.tf`, you change the
+contract** — keep existing output names/shapes stable so P2/P3 don't break. Add
+new outputs; don't rename or remove.
+
+## Apply order
+
+`bootstrap` (once) → `shared` → `envs/staging` & `envs/prod`. Each is a separate
+state (`procal/<dir>/terraform.tfstate` in `group5-procal-tfbucket`, S3-native
+locking, no DynamoDB).
+
+## Network / VPN (v2 pivot)
+
+- The VPC is **self-owned**: `module.network` creates `aws_vpc` (`10.20.0.0/16`)
+  + IGW + a **single NAT** (one EIP) + 7 subnets + 3 route tables + SGs. A
+  dedicated `mgmt-public` subnet (`10.20.0.0/24`) hosts the NAT and the OpenVPN box.
+- Private subnets reach the internet via the NAT; only the public ALB SG is
+  internet-facing (80/443). Staging and all SSH are locked to `staging_vpn_cidr`.
+- **OpenVPN** (`shared/vpn.tf`): a dedicated EC2 (AL2023, `source_dest_check=off`,
+  EIP, **SSM-only** admin) is how you reach private subnets. `staging_vpn_cidr`
+  (`10.8.0.0/24`) is the **OpenVPN client CIDR**, not a single host. The OpenVPN
+  install + the client-CIDR→ENI routes on the private route tables are **deferred**
+  (do them over `aws ssm start-session`).
+- Route 53 zones (`devopsinstitute.id`, `procal.devopsinstitute.id`,
+  `private.devopsinstitute.id`) and the maps ACM cert are **referenced (data
+  sources), never created.**
+
+## Hard rules (do not break)
+
+- **New IAM roles MUST carry the `LearnerRoleBoundary-Ch1` permissions boundary**
+  and attach **customer-managed** policies only — **attaching AWS-managed policies
+  is denied** in this account. Use `modules/instance-iam` (it does this for you).
+- **Never touch the mentor-owned `learner-atlantis-role`** — it's how the infra
+  pipeline gets Route 53 (no boundary). We can't edit it (`UpdateAssumeRolePolicy`
+  denied); the mentor owns it.
+- **boots = `academytools/boots-learner-5` only.** `academytools/boots` is abandoned.
+- Reuse the existing Bitbucket OIDC provider by ARN — creating/getting it is denied.
+
+## Conventions
+
+- **Names:** `group5-procal-<env>-<role>-<type>` (e.g. `-sg`, `-rt`, `-role`).
+- **Commits:** Conventional Commits — `feat:`/`fix:`/`docs:`/`refactor:`/`test:`/
+  `pipeline:`/`chore:`/`revert:`. **Pull before you push.** When Claude authors a
+  commit, add a trailer: `Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>`.
+- **Always run `terraform fmt -recursive` before committing.**
+- `.gitignore` keeps `.terraform.lock.hcl` tracked; ignores `.terraform/` and
+  `*.tfvars` except `*.tfvars.example`. Never commit a real `terraform.tfvars`.
+
+## Tests
+
+Each config has a native `terraform test` suite under `tests/`, run against a
+**fully mocked AWS provider** (no creds, no real resources):
+
+```
+cd terraform/modules/network && terraform init -backend=false && terraform test
+cd terraform/shared          && terraform init -backend=false && terraform test
+# also: modules/ci-oidc, modules/boots, bootstrap
+```
+
+Gotchas when adding tests:
+- IAM data sources (`aws_iam_policy_document`, `aws_iam_policy`) need valid
+  `mock_data` defaults (valid JSON / a real-looking ARN) or the provider's
+  validators reject the mock strings.
+- Asserting on a **computed** id (a NAT/IGW/subnet id) requires `command = apply`
+  in the run block — under `command = plan` the value is unknown.
+- SG `description` charset is limited — `>` is **not** allowed (use words like "to").
+
+## Working norms for Claude
+
+- This is real shared infra. **Don't `terraform apply`/`destroy` without explicit
+  confirmation** — show the plan first. `validate`/`test`/`plan` are safe.
+- Prefer `terraform -chdir=<dir> <cmd>` over `cd`.
+- Keep modules generic + map-driven (`for_each`); per-env decisions live in `shared/`
+  and the env roots, passed in as variables.
