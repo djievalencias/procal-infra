@@ -69,7 +69,7 @@ pipelines:
           name: apply-shared
           oidc: true
           trigger: manual
-          deployment: shared
+          deployment: test # built-in tier (network/shared); no env to create
           script:
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
             - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
