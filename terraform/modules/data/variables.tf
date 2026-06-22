@@ -29,6 +29,18 @@ variable "databases" {
   description = "Databases to create, keyed by database name."
 }
 
+variable "storage_encrypted" {
+  type        = bool
+  default     = false
+  description = "Encrypt storage at rest. Needs KMS perms the learner SSO identity lacks; keep false until the encrypted path runs via learner-atlantis-role."
+}
+
+variable "manage_master_user_password" {
+  type        = bool
+  default     = false
+  description = "Let RDS manage the master password in Secrets Manager (needs KMS). When false, the module generates a password and stores it in its own secret."
+}
+
 variable "tags" {
   type        = map(string)
   default     = {}

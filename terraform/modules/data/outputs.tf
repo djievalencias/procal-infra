@@ -4,6 +4,9 @@ output "db_endpoints" {
 }
 
 output "master_user_secret_arns" {
-  value       = { for k, db in aws_db_instance.this : k => db.master_user_secret[0].secret_arn }
-  description = "ARN of the AWS-managed master-password secret."
+  value = merge(
+    { for k, db in aws_db_instance.this : k => try(one(db.master_user_secret).secret_arn, null) },
+    { for k, s in aws_secretsmanager_secret.rds : k => s.arn },
+  )
+  description = "Per-db master-credentials secret ARN — the RDS-managed secret when manage_master_user_password=true, else the module's own secret."
 }
