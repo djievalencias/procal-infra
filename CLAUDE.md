@@ -87,8 +87,8 @@ locking, no DynamoDB).
 
 - **Names:** `group5-procal-<env>-<role>-<type>` (e.g. `-sg`, `-rt`, `-role`).
 - **Commits:** Conventional Commits — `feat:`/`fix:`/`docs:`/`refactor:`/`test:`/
-  `pipeline:`/`chore:`/`revert:`. **Pull before you push.** When Claude authors a
-  commit, add a trailer: `Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>`.
+  `pipeline:`/`chore:`/`revert:`. **Pull before you push.** **Do NOT add a
+  `Co-Authored-By` trailer** (no AI co-author line on any commit).
 - **Always run `terraform fmt -recursive` before committing.**
 - `.gitignore` keeps `.terraform.lock.hcl` tracked; ignores `.terraform/` and
   `*.tfvars` except `*.tfvars.example`. Never commit a real `terraform.tfvars`.
