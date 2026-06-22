@@ -13,6 +13,7 @@ image: hashicorp/terraform:1.15.6
 definitions:
   caches:
     tfplugins: $HOME/.terraform.d/plugin-cache
+    trivy: .trivycache
 
 pipelines:
   pull-requests:
@@ -33,7 +34,7 @@ pipelines:
                     terraform -chdir="$d" validate
                   done
                 - |
-                  for d in terraform/modules/network terraform/shared terraform/modules/ci-oidc terraform/modules/boots terraform/bootstrap; do
+                  for d in terraform/modules/network terraform/shared terraform/modules/data terraform/modules/ci-oidc terraform/modules/boots terraform/bootstrap; do
                     echo "== test $d =="
                     terraform -chdir="$d" init -backend=false -input=false
                     terraform -chdir="$d" test
@@ -44,6 +45,14 @@ pipelines:
               script:
                 - tflint --init
                 - tflint --recursive --config "$(pwd)/.tflint.hcl"
+          - step:
+              name: trivy secret scan
+              image: aquasec/trivy:0.58.0
+              caches:
+                - trivy
+              script:
+                - export TRIVY_CACHE_DIR=.trivycache
+                - trivy fs --scanners secret --exit-code 1 --no-progress .
       - step:
           name: plan (shared, staging, prod)
           oidc: true
