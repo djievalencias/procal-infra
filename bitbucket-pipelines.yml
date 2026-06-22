@@ -33,7 +33,7 @@ pipelines:
                     terraform -chdir="$d" validate
                   done
                 - |
-                  for d in terraform/modules/network terraform/shared terraform/modules/ci-oidc terraform/modules/boots terraform/bootstrap; do
+                  for d in terraform/modules/network terraform/shared terraform/modules/data terraform/modules/ci-oidc terraform/modules/boots terraform/bootstrap; do
                     echo "== test $d =="
                     terraform -chdir="$d" init -backend=false -input=false
                     terraform -chdir="$d" test
@@ -44,6 +44,22 @@ pipelines:
               script:
                 - tflint --init
                 - tflint --recursive --config "$(pwd)/.tflint.hcl"
+          - step:
+              name: trivy (secret + misconfig)
+              image: alpine:3.20
+              script:
+                # Install Trivy into a plain shell image — the aquasec/trivy image's
+                # `trivy` entrypoint isn't overridden by Bitbucket's script runner
+                # (it printed the musl loader usage and skipped the scan).
+                - apk add --no-cache curl
+                - curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin v0.71.2
+                - trivy --version
+                # Secret scan: fail on any committed credential/key/state file.
+                - trivy fs --scanners secret --exit-code 1 .
+                # Misconfig (tfsec-style) gate: fail on HIGH/CRITICAL not whitelisted
+                # in .trivyignore. Current intentional/KMS-blocked findings are listed
+                # there; new HIGH/CRITICAL misconfig types fail the build.
+                - trivy config --severity HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore terraform/
       - step:
           name: plan (shared, staging, prod)
           oidc: true
