@@ -1,0 +1,15 @@
+# Infracost project config. Lists the three Terraform configs that hold real,
+# billable resources. Each entry points at the plan JSON the pipeline's plan
+# step exports (so Infracost does NOT re-run terraform plan / need AWS creds).
+#
+# bootstrap/ is intentionally excluded (just an S3 state bucket + OIDC; runs
+# locally, negligible cost). modules/ are not standalone deployables.
+version: "0.1"
+
+projects:
+  - path: /tmp/infracost/shared-plan.json
+    name: shared
+  - path: /tmp/infracost/staging-plan.json
+    name: staging
+  - path: /tmp/infracost/prod-plan.json
+    name: prod

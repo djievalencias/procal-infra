@@ -56,12 +56,43 @@ pipelines:
             - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
             - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
             - export AWS_REGION=ap-southeast-3
+            - mkdir -p infracost-plans
+            # Plan each config, and also export a machine-readable plan JSON that
+            # the downstream Infracost step consumes (so it needs no AWS creds).
             - |
               for d in terraform/shared terraform/envs/staging terraform/envs/prod; do
                 echo "== plan $d =="
+                name=$(basename "$d")
                 terraform -chdir="$d" init -input=false
-                terraform -chdir="$d" plan -input=false -no-color
+                terraform -chdir="$d" plan -input=false -no-color -out=tfplan.bin
+                terraform -chdir="$d" show -json tfplan.bin > "infracost-plans/${name}-plan.json"
               done
+          artifacts:
+            - infracost-plans/**
+
+      - step:
+          name: infracost (cost breakdown + threshold gate)
+          image: infracost/infracost:ci-0.10
+          script:
+            # INFRACOST_API_KEY (secured repo var) is the only secret needed — it
+            # authenticates the price lookups. No Bitbucket token: results go to
+            # the build log, not a PR comment.
+            # Plan JSONs come from the previous step's artifacts.
+            - mkdir -p /tmp/infracost
+            - cp infracost-plans/shared-plan.json  /tmp/infracost/shared-plan.json
+            - cp infracost-plans/staging-plan.json /tmp/infracost/staging-plan.json
+            - cp infracost-plans/prod-plan.json    /tmp/infracost/prod-plan.json
+            # Cost breakdown across all three projects, as JSON (for the gate)...
+            - infracost breakdown --config-file infracost.yml --format json --out-file /tmp/infracost/breakdown.json
+            # ...and a human-readable table printed to the build log.
+            - infracost output --path /tmp/infracost/breakdown.json --format table
+            # Threshold gate: fail the PR if total monthly cost exceeds the limit.
+            # Tune INFRACOST_MONTHLY_LIMIT_USD as a repo variable (default 150).
+            - |
+              LIMIT="${INFRACOST_MONTHLY_LIMIT_USD:-150}"
+              TOTAL=$(infracost output --path /tmp/infracost/breakdown.json --format json | grep -o '"totalMonthlyCost":"[0-9.]*"' | head -1 | grep -o '[0-9.]*')
+              echo "Total projected monthly cost: \$$TOTAL  (limit: \$$LIMIT)"
+              awk -v t="$TOTAL" -v l="$LIMIT" 'BEGIN { if (t+0 > l+0) { print "COST OVER LIMIT — needs review/approval"; exit 1 } else { print "Within budget." } }'
 
   branches:
     main:
