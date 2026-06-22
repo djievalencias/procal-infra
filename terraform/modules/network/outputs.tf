@@ -71,3 +71,7 @@ output "sg_staging_dora_id" {
 output "sg_staging_rds_id" {
   value = aws_security_group.staging_rds.id
 }
+
+output "sg_sonarqube_id" {
+  value = aws_security_group.sonarqube.id
+}

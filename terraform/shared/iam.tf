@@ -55,3 +55,12 @@ resource "aws_iam_policy" "s3_read" {
     ]
   })
 }
+
+module "iam_sonarqube" {
+  source      = "../modules/instance-iam"
+  name_prefix = var.name_prefix
+  service     = "sonarqube"
+  policy_arns = {
+    ssm = aws_iam_policy.ssm_access.arn
+  }
+}

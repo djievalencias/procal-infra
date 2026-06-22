@@ -360,3 +360,33 @@ resource "aws_vpc_security_group_egress_rule" "staging_rds_all" {
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
 }
+
+# sonarqube
+resource "aws_security_group" "sonarqube" {
+  name        = "${local.name}-sonarqube-sg"
+  description = "SonarQube CI server. Inbound 80 and 443 from the VPN only; nginx terminates TLS and proxies to SonarQube on localhost 9000."
+  vpc_id      = aws_vpc.this.id
+  tags        = { Name = "${local.name}-sonarqube-sg" }
+}
+resource "aws_vpc_security_group_ingress_rule" "sonarqube_https" {
+  security_group_id = aws_security_group.sonarqube.id
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  cidr_ipv4         = var.staging_vpn_cidr
+  description       = "HTTPS from the VPN to nginx."
+}
+resource "aws_vpc_security_group_ingress_rule" "sonarqube_http" {
+  security_group_id = aws_security_group.sonarqube.id
+  ip_protocol       = "tcp"
+  from_port         = 80
+  to_port           = 80
+  cidr_ipv4         = var.staging_vpn_cidr
+  description       = "HTTP from the VPN (nginx redirects to HTTPS)."
+}
+resource "aws_vpc_security_group_egress_rule" "sonarqube" {
+  security_group_id = aws_security_group.sonarqube.id
+  ip_protocol       = "-1"
+  cidr_ipv4         = "0.0.0.0/0"
+  description       = "All egress (package installs, plugin downloads via NAT)."
+}
