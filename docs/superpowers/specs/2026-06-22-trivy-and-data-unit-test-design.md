@@ -14,7 +14,7 @@ with real branching logic). Both slot into the existing Bitbucket pipeline.
 | # | Decision |
 |---|----------|
 | 1 | **No integration test.** `plan`-on-PR + the already-applied staging/prod give the integration signal; real-ephemeral apply/destroy is costly/slow/orphan-risky on a shared account, and live-smoke connectivity is blocked (RDS private, OpenVPN not installed). Low ROI — YAGNI. |
-| 2 | **Trivy: secret scanner only** (`trivy fs --scanners secret`), NOT `trivy config` (misconfig) — the intentional unencrypted RDS would make config-scan noisy. Secret-scan adds value nothing else has: catches a committed credential/key/state file. |
+| 2 | **Trivy: secret scan + misconfig (tfsec) gate** — `trivy fs --scanners secret` (fail on committed creds) AND `trivy config --severity HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore` (tfsec-style IaC misconfig). _(Revised 2026-06-22: user opted into misconfig after the secret-only design.)_ Gate policy = whitelist-only: `.trivyignore` whitelists the current findings (intentional egress/public-ALB/public-subnets + KMS-blocked bucket/SNS encryption, plus deferred real fixes IMDSv2/ALB-headers/`s3:*` marked TODO); new HIGH/CRITICAL misconfig types fail the build. Run via the Trivy install script in a shell image (the `aquasec/trivy` entrypoint image silently skipped the scan in Bitbucket). |
 | 3 | **Unit test scope = `modules/data` only.** Others are simple map-driven wiring (low regression risk) or already covered by validate/plan/applies. `modules/secrets` is also access-restricted. |
 
 ## Context (already true)
