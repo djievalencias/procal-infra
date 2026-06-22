@@ -35,6 +35,15 @@ resource "aws_instance" "openvpn" {
   iam_instance_profile   = module.openvpn_iam.instance_profile_name
   key_name               = var.openvpn_key_name
   source_dest_check      = false
+  # EC2 reads user_data only at launch, so changes must recreate the instance
+  # to take effect (default is false, which silently no-ops user_data edits).
+  user_data_replace_on_change = true
+  user_data = templatefile("${path.module}/templates/openvpn-bootstrap.sh.tftpl", {
+    endpoint    = aws_eip.openvpn.public_ip
+    vpc_cidr    = "10.20.0.0"
+    vpc_netmask = "255.255.0.0"
+    clients     = ["sherly", "dedrick", "valen"]
+  })
 
   root_block_device {
     volume_size = 20
@@ -45,8 +54,15 @@ resource "aws_instance" "openvpn" {
   tags = { Name = "${var.name_prefix}-openvpn" }
 }
 
+# EIP is allocated independently of the instance so its address is known before
+# the instance is created and can be templated into user_data (no dependency
+# cycle). The association is a separate resource.
 resource "aws_eip" "openvpn" {
-  domain   = "vpc"
-  instance = aws_instance.openvpn.id
-  tags     = { Name = "${var.name_prefix}-openvpn-eip" }
+  domain = "vpc"
+  tags   = { Name = "${var.name_prefix}-openvpn-eip" }
+}
+
+resource "aws_eip_association" "openvpn" {
+  instance_id   = aws_instance.openvpn.id
+  allocation_id = aws_eip.openvpn.id
 }
