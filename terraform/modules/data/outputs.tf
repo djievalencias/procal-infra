@@ -4,9 +4,24 @@ output "db_endpoints" {
 }
 
 output "master_user_secret_arns" {
-  value = merge(
-    { for k, db in aws_db_instance.this : k => try(one(db.master_user_secret).secret_arn, null) },
-    { for k, s in aws_secretsmanager_secret.rds : k => s.arn },
-  )
-  description = "Per-db master-credentials secret ARN — the RDS-managed secret when manage_master_user_password=true, else the module's own secret."
+  value       = { for k, db in aws_db_instance.this : k => try(one(db.master_user_secret).secret_arn, null) }
+  description = "RDS-managed master-password secret ARN per db (null when manage_master_user_password=false; creds then live in the service secret)."
+}
+
+# Connection fields for the env root to assemble the service secret value.
+output "master_usernames" {
+  value = { for k, db in aws_db_instance.this : k => db.username }
+}
+
+output "master_passwords" {
+  value     = { for k, p in random_password.this : k => p.result }
+  sensitive = true
+}
+
+output "db_hosts" {
+  value = { for k, db in aws_db_instance.this : k => db.address }
+}
+
+output "db_ports" {
+  value = { for k, db in aws_db_instance.this : k => db.port }
 }

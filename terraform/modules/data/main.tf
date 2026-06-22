@@ -66,24 +66,7 @@ resource "aws_db_instance" "this" {
   tags = merge(var.tags, { Name = "${var.name_prefix}-${each.key}" })
 }
 
-# Self-managed credentials secret (only when RDS isn't managing the password).
-# Plain Secrets Manager writes don't need the caller's KMS perms, unlike the
-# RDS-managed secret — which is why this path works for the learner identity.
-resource "aws_secretsmanager_secret" "rds" {
-  for_each = var.manage_master_user_password ? {} : var.databases
-  name     = "${var.name_prefix}-${each.key}-credentials"
-  tags     = merge(var.tags, { Name = "${var.name_prefix}-${each.key}-credentials" })
-}
-
-resource "aws_secretsmanager_secret_version" "rds" {
-  for_each  = var.manage_master_user_password ? {} : var.databases
-  secret_id = aws_secretsmanager_secret.rds[each.key].id
-  secret_string = jsonencode({
-    username = each.value.master_username
-    password = random_password.this[each.key].result
-    engine   = "postgres"
-    host     = aws_db_instance.this[each.key].address
-    port     = aws_db_instance.this[each.key].port
-  })
-}
+# The generated password is exposed via outputs so the env root can write it
+# (plus host/port) into the per-service secret owned by modules/secrets — one
+# secret per service instead of a separate RDS-only secret.
 
