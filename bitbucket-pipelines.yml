@@ -1,29 +1,113 @@
 # procal-infra pipelines.
 #
-# infra-oidc-smoke (manual): proves the Bitbucket OIDC → AWS trust chain works
-# end-to-end before we build the real plan/apply pipeline. The step requests an
-# OIDC token, the AWS SDK assumes group5-procal-infra-plan-role from it (via the
-# standard AWS_ROLE_ARN + AWS_WEB_IDENTITY_TOKEN_FILE env vars), and Terraform
-# inits against the S3 state bucket + runs a read-only plan.
-#   SUCCESS  = `terraform init` connects to group5-procal-tfbucket (OIDC trust +
-#              plan-role perms both work).
-#   FAILURE  = "Not authorized to perform sts:AssumeRoleWithWebIdentity" → the
-#              role's sub/aud condition didn't match this repo (UUID/workspace).
+# pull-requests: read-only gates + plan (fmt + tflint + validate + terraform
+#   test, then terraform plan for shared/staging/prod via OIDC). Never mutates.
+# branches.main: apply on merge in dependency order — shared (manual) -> staging
+#   (auto) -> prod (manual). OIDC -> learner-atlantis-role (no boundary).
+# custom.infra-oidc-smoke: kept; proves the OIDC trust chain.
+#
+# bootstrap is intentionally NOT here (local, run-once, LOCAL state).
 
 image: hashicorp/terraform:1.15.6
 
+definitions:
+  caches:
+    tfplugins: $HOME/.terraform.d/plugin-cache
+
 pipelines:
+  pull-requests:
+    '**':
+      - parallel:
+          - step:
+              name: fmt + validate + test
+              caches:
+                - tfplugins
+              script:
+                - export TF_PLUGIN_CACHE_DIR=$HOME/.terraform.d/plugin-cache
+                - mkdir -p "$TF_PLUGIN_CACHE_DIR"
+                - terraform fmt -recursive -check terraform/ || (echo "Run: terraform fmt -recursive" && exit 1)
+                - |
+                  for d in terraform/modules/network terraform/shared terraform/envs/staging terraform/envs/prod terraform/bootstrap; do
+                    echo "== validate $d =="
+                    terraform -chdir="$d" init -backend=false -input=false
+                    terraform -chdir="$d" validate
+                  done
+                - |
+                  for d in terraform/modules/network terraform/shared terraform/modules/ci-oidc terraform/modules/boots terraform/bootstrap; do
+                    echo "== test $d =="
+                    terraform -chdir="$d" init -backend=false -input=false
+                    terraform -chdir="$d" test
+                  done
+          - step:
+              name: tflint
+              image: ghcr.io/terraform-linters/tflint:v0.52.0
+              script:
+                - tflint --init
+                - tflint --recursive --config "$(pwd)/.tflint.hcl"
+      - step:
+          name: plan (shared, staging, prod)
+          oidc: true
+          caches:
+            - tfplugins
+          script:
+            - export TF_PLUGIN_CACHE_DIR=$HOME/.terraform.d/plugin-cache
+            - mkdir -p "$TF_PLUGIN_CACHE_DIR"
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+            - export AWS_REGION=ap-southeast-3
+            - |
+              for d in terraform/shared terraform/envs/staging terraform/envs/prod; do
+                echo "== plan $d =="
+                terraform -chdir="$d" init -input=false
+                terraform -chdir="$d" plan -input=false -no-color
+              done
+
+  branches:
+    main:
+      - step:
+          name: apply-shared
+          oidc: true
+          trigger: manual
+          deployment: shared
+          script:
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+            - export AWS_REGION=ap-southeast-3
+            - terraform -chdir=terraform/shared init -input=false
+            - terraform -chdir=terraform/shared apply -input=false -no-color -auto-approve
+      - step:
+          name: apply-staging
+          oidc: true
+          deployment: staging
+          script:
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+            - export AWS_REGION=ap-southeast-3
+            - terraform -chdir=terraform/envs/staging init -input=false
+            - terraform -chdir=terraform/envs/staging apply -input=false -no-color -auto-approve
+      - step:
+          name: apply-prod
+          oidc: true
+          trigger: manual
+          deployment: production
+          script:
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+            - export AWS_REGION=ap-southeast-3
+            - terraform -chdir=terraform/envs/prod init -input=false
+            - terraform -chdir=terraform/envs/prod apply -input=false -no-color -auto-approve
+
   custom:
     infra-oidc-smoke:
       - step:
-          name: OIDC smoke — assume infra-plan-role + terraform plan
+          name: OIDC smoke — assume learner-atlantis-role + terraform plan
           oidc: true
           script:
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
-            # learner-atlantis-role: NO permissions boundary + route53 (the mentor
-            # added our Bitbucket OIDC trust, sub-pinned to this repo). So a full
-            # `terraform plan` works here — incl. the route53/acm data sources that
-            # the boundaried infra-plan-role could not read.
             - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
             - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
             - export AWS_REGION=ap-southeast-3
