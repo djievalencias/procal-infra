@@ -1,6 +1,6 @@
 # Committed per-env config — auto-loaded by terraform (*.auto.tfvars).
 # Non-secret values only; real secrets live in Secrets Manager, never here.
-owner = "Dedrick" # Sherly | Valencia | Dedrick
+owner = "group5" # team tag for committed config (not per-person)
 env   = "prod"
 
 databases = {

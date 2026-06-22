@@ -18,7 +18,9 @@ Packer, no baked AMIs** — instances boot a stock AL2023 AMI + cloud-init
   Route 53 + ACM locally. If a command says "no valid credential sources," run
   `aws sso login --profile 092201262369_AWS-Learners-Permission`.
 - **Team:** Dedrick (network/shared/CI), Sherly (instance-iam + per-service IAM),
-  Valencia (RDS / sns-sqs / secrets). Set the `owner` tfvar to your name.
+  Valencia (RDS / sns-sqs / secrets). Committed env config (`*.auto.tfvars`) tags
+  resources `owner = "group5"` (team tag — don't flip it to your name, or it
+  ping-pongs every apply). For local `shared`/`bootstrap` runs, set `owner` to your name.
 
 ## Repo layout
 
