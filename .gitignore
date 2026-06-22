@@ -6,9 +6,14 @@
 crash.log
 crash.*.log
 
-# Local variable files — commit *.tfvars.example only, never real *.tfvars
+# Variable files:
+#   *.auto.tfvars    — committed per-env CONFIG (non-secret, auto-loaded by terraform)
+#   *.tfvars.example — committed samples
+#   terraform.tfvars — personal/local overrides, NEVER committed (may hold secrets)
+# Real secrets never go in tfvars — use Secrets Manager.
 *.tfvars
 !*.tfvars.example
+!*.auto.tfvars
 
 override.tf
 override.tf.json
