@@ -20,9 +20,6 @@ output "public_zone_id" { value = data.aws_route53_zone.public.zone_id }
 output "procal_zone_id" { value = data.aws_route53_zone.procal.zone_id }
 output "private_zone_id" { value = data.aws_route53_zone.private.zone_id }
 
-# ACM (referenced)
-output "maps_certificate_arn" { value = data.aws_acm_certificate.maps.arn }
-
 output "ssm_access_policy_arn" {
   value       = aws_iam_policy.ssm_access.arn
   description = "Shared SSM-core policy — attach to every instance role."

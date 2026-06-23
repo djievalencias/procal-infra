@@ -35,10 +35,3 @@ data "aws_route53_zone" "private" {
   private_zone = true
 }
 
-# SAN cert for the maps public ALB (also covers group5-procal-api.*).
-data "aws_acm_certificate" "maps" {
-  domain      = "group5-procal.devopsinstitute.id"
-  statuses    = ["ISSUED"]
-  most_recent = true
-}
-

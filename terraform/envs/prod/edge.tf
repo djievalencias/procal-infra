@@ -1,40 +1,9 @@
-resource "aws_acm_certificate" "cert" {
-  domain_name       = "group5-procal-intalb.devopsinstitute.id"
-  validation_method = "DNS"
-  tags              = merge(var.tags, { Name = "${local.name_prefix}-intalb-cert" })
-
-  lifecycle {
-    create_before_destroy = true
-  }
-}
-
-resource "aws_route53_record" "validation" {
-  for_each = {
-    for dvo in aws_acm_certificate.cert.domain_validation_options : dvo.domain_name => {
-      name    = dvo.resource_record_name
-      type    = dvo.resource_record_type
-      records = [dvo.resource_record_value]
-    }
-  }
-
-  zone_id         = data.terraform_remote_state.shared.outputs.public_zone_id
-  name            = each.value.name
-  type            = each.value.type
-  records         = each.value.records
-  ttl             = 60
-  allow_overwrite = true
-}
-
-resource "aws_acm_certificate_validation" "cert" {
-  certificate_arn         = aws_acm_certificate.cert.arn
-  validation_record_fqdns = [for record in aws_route53_record.validation : record.fqdn]
-}
-
-resource "aws_route53_zone" "intalb" {
-  name = "group5-procal-intalb.devopsinstitute.id"
-  vpc {
-    vpc_id = data.terraform_remote_state.shared.outputs.vpc_id
-  }
+module "maps_cert" {
+  source                    = "../../modules/acm-cert"
+  domain_name               = "group5-procal.devopsinstitute.id"
+  subject_alternative_names = ["group5-procal-api.devopsinstitute.id"]
+  zone_id                   = data.terraform_remote_state.shared.outputs.public_zone_id
+  tags                      = var.tags
 }
 
 resource "aws_lb" "pub" {
@@ -50,7 +19,7 @@ resource "aws_lb_listener" "pub_https" {
   port              = 443
   protocol          = "HTTPS"
   ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
-  certificate_arn   = data.terraform_remote_state.shared.outputs.maps_certificate_arn
+  certificate_arn   = module.maps_cert.certificate_arn
 
   default_action {
     type             = "forward"
@@ -113,6 +82,20 @@ resource "aws_route53_record" "api" {
   }
 }
 
+module "intalb_cert" {
+  source      = "../../modules/acm-cert"
+  domain_name = "group5-procal-intalb.devopsinstitute.id"
+  zone_id     = data.terraform_remote_state.shared.outputs.public_zone_id
+  tags        = var.tags
+}
+
+resource "aws_route53_zone" "intalb" {
+  name = "group5-procal-intalb.devopsinstitute.id"
+  vpc {
+    vpc_id = data.terraform_remote_state.shared.outputs.vpc_id
+  }
+}
+
 resource "aws_lb" "int" {
   name               = "${local.name_prefix}-int-alb"
   internal           = true
@@ -149,7 +132,7 @@ resource "aws_lb_listener" "int_https" {
   port              = 443
   protocol          = "HTTPS"
   ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
-  certificate_arn   = aws_acm_certificate_validation.cert.certificate_arn
+  certificate_arn   = module.intalb_cert.certificate_arn
 
   default_action {
     type             = "forward"
