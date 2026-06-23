@@ -420,3 +420,17 @@ resource "aws_vpc_security_group_egress_rule" "grafana" {
   cidr_ipv4         = "0.0.0.0/0"
   description       = "All egress (package installs, plugin downloads via NAT)."
 }
+
+resource "aws_security_group" "bitbucket_runner" {
+  name        = "${local.name}-bitbucket-runner-sg"
+  description = "Bitbucket Runner server. No inbound (SSM-managed); the runner polls Bitbucket outbound and uploads scans to SonarQube."
+  vpc_id      = aws_vpc.this.id
+  tags        = { Name = "${local.name}-bitbucket-runner-sg" }
+}
+
+resource "aws_vpc_security_group_egress_rule" "bitbucket_runner" {
+  security_group_id = aws_security_group.bitbucket_runner.id
+  ip_protocol       = "-1"
+  cidr_ipv4         = "0.0.0.0/0"
+  description       = "All egress (package installs, plugin downloads via NAT)."
+}

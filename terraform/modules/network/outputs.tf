@@ -79,3 +79,7 @@ output "sg_sonarqube_id" {
 output "sg_grafana_id" {
   value = aws_security_group.grafana.id
 }
+
+output "sg_bitbucket_runner_id" {
+  value = aws_security_group.bitbucket_runner.id
+}
