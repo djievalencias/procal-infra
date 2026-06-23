@@ -390,3 +390,33 @@ resource "aws_vpc_security_group_egress_rule" "sonarqube" {
   cidr_ipv4         = "0.0.0.0/0"
   description       = "All egress (package installs, plugin downloads via NAT)."
 }
+
+# Grafana
+resource "aws_security_group" "grafana" {
+  name        = "${local.name}-grafana-sg"
+  description = "Grafana server. Inbound 80 and 443 from the VPN only; nginx terminates TLS and proxies to Grafana on localhost 3000."
+  vpc_id      = aws_vpc.this.id
+  tags        = { Name = "${local.name}-grafana-sg" }
+}
+resource "aws_vpc_security_group_ingress_rule" "grafana_https" {
+  security_group_id = aws_security_group.grafana.id
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  cidr_ipv4         = var.staging_vpn_cidr
+  description       = "HTTPS from the VPN to nginx."
+}
+resource "aws_vpc_security_group_ingress_rule" "grafana_http" {
+  security_group_id = aws_security_group.grafana.id
+  ip_protocol       = "tcp"
+  from_port         = 80
+  to_port           = 80
+  cidr_ipv4         = var.staging_vpn_cidr
+  description       = "HTTP from the VPN (nginx redirects to HTTPS)."
+}
+resource "aws_vpc_security_group_egress_rule" "grafana" {
+  security_group_id = aws_security_group.grafana.id
+  ip_protocol       = "-1"
+  cidr_ipv4         = "0.0.0.0/0"
+  description       = "All egress (package installs, plugin downloads via NAT)."
+}
