@@ -17,14 +17,14 @@ locals {
 }
 
 # Build-artifacts bucket
-module "artifacts" {
+module "artifacts_s3" {
   source                             = "../s3"
   bucket_name                        = "group5-procal-artifacts"
   versioning                         = true
   noncurrent_version_expiration_days = 30
 }
 
-# Adopt the previously-inline bucket resources into module.artifacts WITHOUT
+# Adopt the previously-inline bucket resources into module.artifacts_s3 WITHOUT
 # destroy/recreate. moved blocks operate on STATE ADDRESSES (not values), so they
 # reference the module's internal resource address directly — this is the one
 # legitimate place to do so (no output needed).
@@ -32,19 +32,19 @@ module "artifacts" {
 # which is a NEW resource (expected as "1 to add" in the plan, not a move).
 moved {
   from = aws_s3_bucket.artifacts
-  to   = module.artifacts.aws_s3_bucket.this
+  to   = module.artifacts_s3.aws_s3_bucket.this
 }
 moved {
   from = aws_s3_bucket_versioning.artifacts
-  to   = module.artifacts.aws_s3_bucket_versioning.this
+  to   = module.artifacts_s3.aws_s3_bucket_versioning.this
 }
 moved {
   from = aws_s3_bucket_public_access_block.artifacts
-  to   = module.artifacts.aws_s3_bucket_public_access_block.this
+  to   = module.artifacts_s3.aws_s3_bucket_public_access_block.this
 }
 moved {
   from = aws_s3_bucket_lifecycle_configuration.artifacts
-  to   = module.artifacts.aws_s3_bucket_lifecycle_configuration.this[0]
+  to   = module.artifacts_s3.aws_s3_bucket_lifecycle_configuration.this[0]
 }
 
 # Per-app deploy roles, assumed by each app's Bitbucket pipeline.
@@ -81,7 +81,7 @@ data "aws_iam_policy_document" "app_deploy" {
     sid       = "ArtifactPut"
     effect    = "Allow"
     actions   = ["s3:PutObject", "s3:GetObject"]
-    resources = ["${module.artifacts.bucket_arn}/${each.key}/*"]
+    resources = ["${module.artifacts_s3.bucket_arn}/${each.key}/*"]
   }
 
   statement {
