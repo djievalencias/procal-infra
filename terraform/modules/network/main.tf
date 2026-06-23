@@ -384,6 +384,15 @@ resource "aws_vpc_security_group_ingress_rule" "sonarqube_http" {
   cidr_ipv4         = var.staging_vpn_cidr
   description       = "HTTP from the VPN (nginx redirects to HTTPS)."
 }
+
+resource "aws_vpc_security_group_ingress_rule" "runner_to_sonarqube" {
+  security_group_id            = aws_security_group.sonarqube.id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+  referenced_security_group_id = aws_security_group.bitbucket_runner.id
+  description                  = "HTTPS from the Bitbucket Runner to SonarQube."
+}
 resource "aws_vpc_security_group_egress_rule" "sonarqube" {
   security_group_id = aws_security_group.sonarqube.id
   ip_protocol       = "-1"
