@@ -1,0 +1,36 @@
+version: 3
+
+autodiscover:
+  mode: disabled
+
+parallel_plan: true
+parallel_apply: true
+abort_on_execution_order_fail: true
+
+projects:
+- name: shared
+  dir: terraform/shared
+  terraform_version: v1.15.6
+  autoplan:
+    when_modified: ["*.tf", "*.tfvars", "../modules/**/*.tf"]
+    enabled: true
+  apply_requirements: [approved, mergeable]
+  execution_order_group: 0
+
+- name: staging
+  dir: terraform/envs/staging
+  terraform_version: v1.15.6
+  autoplan:
+    when_modified: ["*.tf", "*.tfvars", "../../modules/**/*.tf"]
+    enabled: true
+  apply_requirements: [approved, mergeable]
+  execution_order_group: 1
+
+- name: prod
+  dir: terraform/envs/prod
+  terraform_version: v1.15.6
+  autoplan:
+    when_modified: ["*.tf", "*.tfvars", "../../modules/**/*.tf"]
+    enabled: true
+  apply_requirements: [approved, mergeable]
+  execution_order_group: 1
