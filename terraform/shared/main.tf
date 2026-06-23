@@ -4,19 +4,13 @@
 #
 # ci-oidc lives in ../bootstrap, not here, so CI can't manage the identity it assumes.
 
-locals {
-  tags = {
-    Project   = "procal"
-    ManagedBy = "terraform"
-  }
-}
-
 # Per-env network. Self-owned VPC (10.20.0.0/16) + IGW + single NAT + subnets/RTs.
+# Tags come from providers.tf default_tags (Project/Challenge/Group/Terraform/
+# Owner/Environment) + the network module's own tagging — no local.tags needed.
 module "network" {
   source           = "../modules/network"
   vpc_cidr         = var.vpc_cidr
   staging_vpn_cidr = var.staging_vpn_cidr
-  tags             = local.tags
 }
 
 # Hosted zones + ACM cert: referenced, not created.
