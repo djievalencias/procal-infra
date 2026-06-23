@@ -10,7 +10,7 @@ data "aws_caller_identity" "current" {}
 
 locals {
   name         = "group5-procal-${var.env}-boots"
-  tags         = merge(var.tags, { Project = "procal", Service = "boots", ManagedBy = "terraform" })
+  tags         = merge(var.tags, { Service = "boots", ManagedBy = "terraform" })
   boundary_arn = var.permissions_boundary_name == "" ? null : "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.permissions_boundary_name}"
 }
 

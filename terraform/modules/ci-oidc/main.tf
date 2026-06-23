@@ -8,7 +8,6 @@ data "aws_caller_identity" "current" {}
 
 locals {
   tags = merge(var.tags, {
-    Project   = "procal"
     Service   = "ci"
     ManagedBy = "terraform"
   })

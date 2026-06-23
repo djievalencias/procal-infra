@@ -6,7 +6,7 @@
 
 locals {
   name = "group5-procal"
-  tags = merge(var.tags, { Project = "procal", ManagedBy = "terraform" })
+  tags = merge(var.tags, { ManagedBy = "terraform" })
 
   # Subnets keyed by name. mgmt-public carries shared infra (NAT, OpenVPN).
   subnets = {
