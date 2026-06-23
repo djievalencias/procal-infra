@@ -73,3 +73,12 @@ module "iam_grafana" {
     ssm = aws_iam_policy.ssm_access.arn
   }
 }
+
+module "iam_bitbucket_runner" {
+  source      = "../modules/instance-iam"
+  name_prefix = var.name_prefix
+  service     = "bitbucket-runner"
+  policy_arns = {
+    ssm = aws_iam_policy.ssm_access.arn
+  }
+}
