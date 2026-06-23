@@ -64,3 +64,12 @@ module "iam_sonarqube" {
     ssm = aws_iam_policy.ssm_access.arn
   }
 }
+
+module "iam_grafana" {
+  source      = "../modules/instance-iam"
+  name_prefix = var.name_prefix
+  service     = "grafana"
+  policy_arns = {
+    ssm = aws_iam_policy.ssm_access.arn
+  }
+}
