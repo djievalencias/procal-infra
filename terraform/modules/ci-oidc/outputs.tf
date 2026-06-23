@@ -5,7 +5,7 @@ output "oidc_provider_arn" {
 
 output "artifacts_bucket" {
   description = "Build artifacts S3 bucket name."
-  value       = aws_s3_bucket.artifacts.id
+  value       = module.artifacts.bucket_id
 }
 
 output "app_deploy_role_arns" {

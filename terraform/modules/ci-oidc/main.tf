@@ -16,37 +16,35 @@ locals {
   issuer_host            = replace(var.bitbucket_oidc_issuer, "https://", "")
 }
 
-# Build-artifacts bucket.
-resource "aws_s3_bucket" "artifacts" {
-  bucket = "group5-procal-artifacts"
-  tags   = merge(local.tags, { Name = "group5-procal-artifacts" })
+# Build-artifacts bucket
+module "artifacts" {
+  source                             = "../s3"
+  bucket_name                        = "group5-procal-artifacts"
+  versioning                         = true
+  noncurrent_version_expiration_days = 30
 }
 
-resource "aws_s3_bucket_versioning" "artifacts" {
-  bucket = aws_s3_bucket.artifacts.id
-  versioning_configuration {
-    status = "Enabled"
-  }
+# Adopt the previously-inline bucket resources into module.artifacts WITHOUT
+# destroy/recreate. moved blocks operate on STATE ADDRESSES (not values), so they
+# reference the module's internal resource address directly — this is the one
+# legitimate place to do so (no output needed).
+# NOTE: the old inline setup had no bucket policy; the module adds a TLS-only one,
+# which is a NEW resource (expected as "1 to add" in the plan, not a move).
+moved {
+  from = aws_s3_bucket.artifacts
+  to   = module.artifacts.aws_s3_bucket.this
 }
-
-resource "aws_s3_bucket_public_access_block" "artifacts" {
-  bucket                  = aws_s3_bucket.artifacts.id
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
+moved {
+  from = aws_s3_bucket_versioning.artifacts
+  to   = module.artifacts.aws_s3_bucket_versioning.this
 }
-
-resource "aws_s3_bucket_lifecycle_configuration" "artifacts" {
-  bucket = aws_s3_bucket.artifacts.id
-  rule {
-    id     = "expire-old-versions"
-    status = "Enabled"
-    filter {}
-    noncurrent_version_expiration {
-      noncurrent_days = 30
-    }
-  }
+moved {
+  from = aws_s3_bucket_public_access_block.artifacts
+  to   = module.artifacts.aws_s3_bucket_public_access_block.this
+}
+moved {
+  from = aws_s3_bucket_lifecycle_configuration.artifacts
+  to   = module.artifacts.aws_s3_bucket_lifecycle_configuration.this[0]
 }
 
 # Per-app deploy roles, assumed by each app's Bitbucket pipeline.
@@ -83,7 +81,7 @@ data "aws_iam_policy_document" "app_deploy" {
     sid       = "ArtifactPut"
     effect    = "Allow"
     actions   = ["s3:PutObject", "s3:GetObject"]
-    resources = ["${aws_s3_bucket.artifacts.arn}/${each.key}/*"]
+    resources = ["${module.artifacts.bucket_arn}/${each.key}/*"]
   }
 
   statement {
