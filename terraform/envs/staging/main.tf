@@ -13,5 +13,4 @@ data "terraform_remote_state" "shared" {
 
 locals {
   name_prefix = "group5-procal-${var.env}"
-  s           = data.terraform_remote_state.shared.outputs
 }

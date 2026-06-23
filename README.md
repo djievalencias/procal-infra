@@ -143,8 +143,8 @@ The database, the front door (ALBs + DNS), and the event backbone.
 **Still OPEN:**
 - **`envs/staging/edge.tf`** — staging has no edge file yet (private A records to the box IPs).
 - **boots wiring** — the `module "boots"` block in `envs/{staging,prod}/compute.tf` is
-  **commented**. It expects `local.s.boots_queue_arn` (from `sns-sqs`) and
-  `local.s.boots_smtp_secret_arn` (an SMTP secret) exported as **shared outputs**.
+  **commented**. It expects `data.terraform_remote_state.shared.outputs.boots_queue_arn` (from `sns-sqs`) and
+  `data.terraform_remote_state.shared.outputs.boots_smtp_secret_arn` (an SMTP secret) exported as **shared outputs**.
   Add the SMTP secret to the secrets map + export both, then uncomment.
 - **Tests:** `data` / `sns-sqs` / `secrets` have no `tests/` suite yet.
 
@@ -155,16 +155,6 @@ The database, the front door (ALBs + DNS), and the event backbone.
 
 ---
 
-## How to wire an env root (P2/P3)
-Every `envs/*/main.tf` (P1 sets these up) reads shared state:
-```hcl
-data "terraform_remote_state" "shared" {
-  backend = "s3"
-  config  = { bucket = "group5-procal-tfbucket", key = "procal/shared/terraform.tfstate", region = "ap-southeast-3" }
-}
-locals { s = data.terraform_remote_state.shared.outputs }
-# then in compute.tf / data.tf / edge.tf: local.s.sg_prod_maps_id, local.s.public_zone_id, ...
-```
 
 ## Conventions
 - Names: `group5-procal-<env>-<role>-<type>` (`-sg` / `-rt` / `-role`); `env` ∈ `staging | prod | shared`.

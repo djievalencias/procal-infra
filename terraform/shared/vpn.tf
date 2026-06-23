@@ -28,15 +28,13 @@ module "openvpn_iam" {
 }
 
 resource "aws_instance" "openvpn" {
-  ami                    = data.aws_ami.al2023.id
-  instance_type          = var.openvpn_instance_type
-  subnet_id              = module.network.mgmt_public_subnet_id
-  vpc_security_group_ids = [module.network.sg_openvpn_id]
-  iam_instance_profile   = module.openvpn_iam.instance_profile_name
-  key_name               = var.openvpn_key_name
-  source_dest_check      = false
-  # EC2 reads user_data only at launch, so changes must recreate the instance
-  # to take effect (default is false, which silently no-ops user_data edits).
+  ami                         = data.aws_ami.al2023.id
+  instance_type               = var.openvpn_instance_type
+  subnet_id                   = module.network.mgmt_public_subnet_id
+  vpc_security_group_ids      = [module.network.sg_openvpn_id]
+  iam_instance_profile        = module.openvpn_iam.instance_profile_name
+  key_name                    = var.openvpn_key_name
+  source_dest_check           = false
   user_data_replace_on_change = true
   user_data = templatefile("${path.module}/templates/openvpn-bootstrap.sh.tftpl", {
     endpoint    = aws_eip.openvpn.public_ip

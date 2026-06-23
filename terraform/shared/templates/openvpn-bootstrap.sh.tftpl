@@ -6,8 +6,6 @@ curl -fsSL -o openvpn-install.sh \
   https://raw.githubusercontent.com/angristan/openvpn-install/935e5591e1de09d95251afd18ab7fe85685e6905/openvpn-install.sh
 chmod +x openvpn-install.sh
 
-# AL2023 ships curl-minimal, which conflicts with the full curl angristan pulls
-# in. Swap it first so the installer's dnf transaction doesn't fail (exit 1).
 dnf install -y --allowerasing curl
 
 NON_INTERACTIVE_INSTALL=y APPROVE_INSTALL=y APPROVE_IP=y NEW_CLIENT=n \

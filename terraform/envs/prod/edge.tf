@@ -17,7 +17,7 @@ resource "aws_route53_record" "validation" {
     }
   }
 
-  zone_id         = local.s.public_zone_id
+  zone_id         = data.terraform_remote_state.shared.outputs.public_zone_id
   name            = each.value.name
   type            = each.value.type
   records         = each.value.records
@@ -33,7 +33,7 @@ resource "aws_acm_certificate_validation" "cert" {
 resource "aws_route53_zone" "intalb" {
   name = "group5-procal-intalb.devopsinstitute.id"
   vpc {
-    vpc_id = local.s.vpc_id
+    vpc_id = data.terraform_remote_state.shared.outputs.vpc_id
   }
 }
 
@@ -41,8 +41,8 @@ resource "aws_lb" "pub" {
   name               = "${local.name_prefix}-maps-alb"
   internal           = false
   load_balancer_type = "application"
-  subnets            = local.s.prod_public_subnet_ids
-  security_groups    = [local.s.sg_prod_pubalb_id]
+  subnets            = data.terraform_remote_state.shared.outputs.prod_public_subnet_ids
+  security_groups    = [data.terraform_remote_state.shared.outputs.sg_prod_pubalb_id]
 }
 
 resource "aws_lb_listener" "pub_https" {
@@ -50,7 +50,7 @@ resource "aws_lb_listener" "pub_https" {
   port              = 443
   protocol          = "HTTPS"
   ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
-  certificate_arn   = local.s.maps_certificate_arn
+  certificate_arn   = data.terraform_remote_state.shared.outputs.maps_certificate_arn
 
   default_action {
     type             = "forward"
@@ -90,7 +90,7 @@ resource "aws_lb_listener" "pub_http" {
 }
 
 resource "aws_route53_record" "web" {
-  zone_id = local.s.public_zone_id
+  zone_id = data.terraform_remote_state.shared.outputs.public_zone_id
   name    = "group5-procal.devopsinstitute.id"
   type    = "A"
 
@@ -102,7 +102,7 @@ resource "aws_route53_record" "web" {
 }
 
 resource "aws_route53_record" "api" {
-  zone_id = local.s.public_zone_id
+  zone_id = data.terraform_remote_state.shared.outputs.public_zone_id
   name    = "group5-procal-api.devopsinstitute.id"
   type    = "A"
 
@@ -117,15 +117,15 @@ resource "aws_lb" "int" {
   name               = "${local.name_prefix}-int-alb"
   internal           = true
   load_balancer_type = "application"
-  subnets            = local.s.prod_private_subnet_ids
-  security_groups    = [local.s.sg_prod_internal_alb_id]
+  subnets            = data.terraform_remote_state.shared.outputs.prod_private_subnet_ids
+  security_groups    = [data.terraform_remote_state.shared.outputs.sg_prod_internal_alb_id]
 }
 
 resource "aws_lb_target_group" "dora" {
   name        = "${local.name_prefix}-dora-int-tg"
   port        = 8000
   protocol    = "HTTP"
-  vpc_id      = local.s.vpc_id
+  vpc_id      = data.terraform_remote_state.shared.outputs.vpc_id
   target_type = "instance"
 
   health_check {

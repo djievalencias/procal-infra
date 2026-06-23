@@ -35,8 +35,8 @@ module "iam_maps" {
   name_prefix = local.name_prefix
   service     = "maps"
   policy_arns = {
-    ssm = local.s.ssm_access_policy_arn
-    s3  = local.s.s3_read_policy_arns["maps"]
+    ssm = data.terraform_remote_state.shared.outputs.ssm_access_policy_arn
+    s3  = data.terraform_remote_state.shared.outputs.s3_read_policy_arns["maps"]
   }
 }
 
@@ -45,8 +45,8 @@ module "iam_dora" {
   name_prefix = local.name_prefix
   service     = "dora"
   policy_arns = {
-    ssm    = local.s.ssm_access_policy_arn
-    s3     = local.s.s3_read_policy_arns["dora"]
+    ssm    = data.terraform_remote_state.shared.outputs.ssm_access_policy_arn
+    s3     = data.terraform_remote_state.shared.outputs.s3_read_policy_arns["dora"]
     secret = module.secrets.read_policy_arns["dora"]
     sqs    = aws_iam_policy.sqs_send.arn
   }
@@ -57,8 +57,8 @@ module "iam_boots" {
   name_prefix = local.name_prefix
   service     = "boots"
   policy_arns = {
-    ssm = local.s.ssm_access_policy_arn
-    s3  = local.s.s3_read_policy_arns["boots"]
+    ssm = data.terraform_remote_state.shared.outputs.ssm_access_policy_arn
+    s3  = data.terraform_remote_state.shared.outputs.s3_read_policy_arns["boots"]
     sqs = aws_iam_policy.sqs_consume.arn
   }
 }

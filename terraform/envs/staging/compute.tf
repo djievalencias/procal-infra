@@ -4,8 +4,8 @@ module "maps_ec2" {
   service                     = "maps"
   instance_type               = "t3.small"
   root_volume_size            = 20
-  subnet_id                   = local.s.staging_private_subnet_ids[0]
-  security_group_ids          = [local.s.sg_staging_maps_id]
+  subnet_id                   = data.terraform_remote_state.shared.outputs.staging_private_subnet_ids[0]
+  security_group_ids          = [data.terraform_remote_state.shared.outputs.sg_staging_maps_id]
   instance_profile_name       = module.iam_maps.instance_profile_name
   associate_public_ip_address = false
 }
@@ -16,8 +16,8 @@ module "dora_ec2" {
   service                     = "dora"
   instance_type               = "t3.micro"
   root_volume_size            = 20
-  subnet_id                   = local.s.staging_private_subnet_ids[0]
-  security_group_ids          = [local.s.sg_staging_dora_id]
+  subnet_id                   = data.terraform_remote_state.shared.outputs.staging_private_subnet_ids[0]
+  security_group_ids          = [data.terraform_remote_state.shared.outputs.sg_staging_dora_id]
   instance_profile_name       = module.iam_dora.instance_profile_name
   associate_public_ip_address = false
 }
@@ -32,6 +32,6 @@ module "dora_ec2" {
 # module "boots" {
 #   source          = "../../modules/boots"
 #   env             = var.env
-#   queue_arn       = local.s.boots_queue_arn        # P3: output of modules/sns-sqs
-#   smtp_secret_arn = local.s.boots_smtp_secret_arn  # P3: output of shared/secrets.tf
+#   queue_arn       = data.terraform_remote_state.shared.outputs.boots_queue_arn        # P3: output of modules/sns-sqs
+#   smtp_secret_arn = data.terraform_remote_state.shared.outputs.boots_smtp_secret_arn  # P3: output of shared/secrets.tf
 # }

@@ -2,9 +2,9 @@ module "maps_asg" {
   source                = "../../modules/service-asg"
   name_prefix           = local.name_prefix
   service               = "maps"
-  vpc_id                = local.s.vpc_id
-  subnet_ids            = local.s.prod_private_subnet_ids
-  security_group_ids    = [local.s.sg_prod_maps_id]
+  vpc_id                = data.terraform_remote_state.shared.outputs.vpc_id
+  subnet_ids            = data.terraform_remote_state.shared.outputs.prod_private_subnet_ids
+  security_group_ids    = [data.terraform_remote_state.shared.outputs.sg_prod_maps_id]
   instance_profile_name = module.iam_maps.instance_profile_name
   instance_type         = "t3.micro"
   root_volume_size      = 20
@@ -15,9 +15,9 @@ module "dora_asg" {
   source                = "../../modules/service-asg"
   name_prefix           = local.name_prefix
   service               = "dora"
-  vpc_id                = local.s.vpc_id
-  subnet_ids            = local.s.prod_private_subnet_ids
-  security_group_ids    = [local.s.sg_prod_dora_id]
+  vpc_id                = data.terraform_remote_state.shared.outputs.vpc_id
+  subnet_ids            = data.terraform_remote_state.shared.outputs.prod_private_subnet_ids
+  security_group_ids    = [data.terraform_remote_state.shared.outputs.sg_prod_dora_id]
   instance_profile_name = module.iam_dora.instance_profile_name
   instance_type         = "t3.micro"
   root_volume_size      = 20
@@ -34,6 +34,6 @@ module "dora_asg" {
 # module "boots" {
 #   source          = "../../modules/boots"
 #   env             = local.env
-#   queue_arn       = local.s.boots_queue_arn        # P3: output of modules/sns-sqs
-#   smtp_secret_arn = local.s.boots_smtp_secret_arn  # P3: output of shared/secrets.tf
+#   queue_arn       = data.terraform_remote_state.shared.outputs.boots_queue_arn        # P3: output of modules/sns-sqs
+#   smtp_secret_arn = data.terraform_remote_state.shared.outputs.boots_smtp_secret_arn  # P3: output of shared/secrets.tf
 # }
