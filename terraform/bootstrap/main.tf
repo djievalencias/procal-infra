@@ -7,77 +7,38 @@ locals {
   state_bucket = "group5-procal-tfbucket"
 }
 
-resource "aws_s3_bucket" "tfstate" {
-  bucket = local.state_bucket
-
-  tags = {
-    Name = local.state_bucket
-  }
+# Terraform state bucket
+module "tfstate_s3" {
+  source      = "../modules/s3"
+  bucket_name = local.state_bucket
+  versioning  = true
+  kms         = true
 }
 
-resource "aws_s3_bucket_versioning" "tfstate" {
-  bucket = aws_s3_bucket.tfstate.id
-
-  versioning_configuration {
-    status = "Enabled"
-  }
+moved {
+  from = aws_s3_bucket.tfstate
+  to   = module.tfstate_s3.aws_s3_bucket.this
 }
-
-resource "aws_s3_bucket_server_side_encryption_configuration" "tfstate" {
-  bucket = aws_s3_bucket.tfstate.id
-
-  rule {
-    apply_server_side_encryption_by_default {
-      sse_algorithm = "aws:kms"
-    }
-    bucket_key_enabled = true
-  }
+moved {
+  from = aws_s3_bucket_versioning.tfstate
+  to   = module.tfstate_s3.aws_s3_bucket_versioning.this
 }
-
-resource "aws_s3_bucket_public_access_block" "tfstate" {
-  bucket = aws_s3_bucket.tfstate.id
-
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
+moved {
+  from = aws_s3_bucket_server_side_encryption_configuration.tfstate
+  to   = module.tfstate_s3.aws_s3_bucket_server_side_encryption_configuration.this
 }
-
-# TLS-only bucket policy: deny any request not over HTTPS.
-data "aws_iam_policy_document" "tfstate_tls_only" {
-  statement {
-    sid     = "DenyInsecureTransport"
-    effect  = "Deny"
-    actions = ["s3:*"]
-
-    principals {
-      type        = "*"
-      identifiers = ["*"]
-    }
-
-    resources = [
-      aws_s3_bucket.tfstate.arn,
-      "${aws_s3_bucket.tfstate.arn}/*",
-    ]
-
-    condition {
-      test     = "Bool"
-      variable = "aws:SecureTransport"
-      values   = ["false"]
-    }
-  }
+moved {
+  from = aws_s3_bucket_public_access_block.tfstate
+  to   = module.tfstate_s3.aws_s3_bucket_public_access_block.this
 }
-
-resource "aws_s3_bucket_policy" "tfstate" {
-  bucket = aws_s3_bucket.tfstate.id
-  policy = data.aws_iam_policy_document.tfstate_tls_only.json
-
-  depends_on = [aws_s3_bucket_public_access_block.tfstate]
+moved {
+  from = aws_s3_bucket_policy.tfstate
+  to   = module.tfstate_s3.aws_s3_bucket_policy.this
 }
 
 output "state_bucket" {
   description = "Name of the Terraform state bucket; use as `bucket` in every backend.tf."
-  value       = aws_s3_bucket.tfstate.id
+  value       = module.tfstate_s3.bucket_id
 }
 
 # CI/CD identity (Bitbucket OIDC) + build-artifacts bucket. Kept in bootstrap so
