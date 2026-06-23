@@ -2,9 +2,10 @@
 #
 # pull-requests: read-only gates + plan (fmt + tflint + validate + terraform
 #   test, then terraform plan for shared/staging/prod via OIDC). Never mutates.
-# branches.main: apply on merge in dependency order — shared (manual) -> staging
-#   (auto) -> prod (manual). OIDC -> learner-atlantis-role (no boundary).
-# custom.infra-oidc-smoke: kept; proves the OIDC trust chain.
+# branches.main: per-env plan (auto, read-only) then apply, in shared -> staging
+#   -> prod order; shared + prod applies are manual gates, staging auto-applies.
+# custom: manually-run plan-<env> / apply-<env> for shared|staging|prod, plus the
+#   infra-oidc-smoke check. OIDC -> learner-atlantis-role (no boundary).
 #
 # bootstrap is intentionally NOT here (local, run-once, LOCAL state).
 
@@ -112,10 +113,10 @@ pipelines:
 
   branches:
     main:
-      # Bitbucket forbids a manual FIRST step (and a manual step blocks all steps
-      # after it), so the pipeline opens with an automatic read-only plan of
-      # shared; the gated applies then follow in strict shared -> staging -> prod
-      # order. Note: staging waits behind the apply-shared manual gate each merge.
+      # Per-env plan (auto, read-only) then apply, in strict shared -> staging ->
+      # prod order. Bitbucket forbids a manual FIRST step, so every stage opens
+      # with its auto plan; shared + prod applies are manual gates, staging auto.
+      # (staging waits behind the apply-shared gate; a manual step blocks the rest.)
       - step:
           name: plan-shared
           oidc: true
@@ -139,6 +140,16 @@ pipelines:
             - terraform -chdir=terraform/shared init -input=false
             - terraform -chdir=terraform/shared apply -input=false -no-color -auto-approve
       - step:
+          name: plan-staging
+          oidc: true
+          script:
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+            - export AWS_REGION=ap-southeast-3
+            - terraform -chdir=terraform/envs/staging init -input=false
+            - terraform -chdir=terraform/envs/staging plan -input=false -no-color
+      - step:
           name: apply-staging
           oidc: true
           deployment: staging
@@ -149,6 +160,16 @@ pipelines:
             - export AWS_REGION=ap-southeast-3
             - terraform -chdir=terraform/envs/staging init -input=false
             - terraform -chdir=terraform/envs/staging apply -input=false -no-color -auto-approve
+      - step:
+          name: plan-prod
+          oidc: true
+          script:
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+            - export AWS_REGION=ap-southeast-3
+            - terraform -chdir=terraform/envs/prod init -input=false
+            - terraform -chdir=terraform/envs/prod plan -input=false -no-color
       - step:
           name: apply-prod
           oidc: true
@@ -163,6 +184,76 @@ pipelines:
             - terraform -chdir=terraform/envs/prod apply -input=false -no-color -auto-approve
 
   custom:
+    # Manually triggered from the Bitbucket UI (Pipelines -> Run pipeline), on the
+    # branch you choose. plan-* is read-only; triggering an apply-* IS the approval
+    # (custom pipelines are already manual). Mind the dependency order: if shared
+    # changed, run apply-shared before apply-staging / apply-prod.
+    plan-shared:
+      - step:
+          name: plan-shared
+          oidc: true
+          script:
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+            - export AWS_REGION=ap-southeast-3
+            - terraform -chdir=terraform/shared init -input=false
+            - terraform -chdir=terraform/shared plan -input=false -no-color
+    apply-shared:
+      - step:
+          name: apply-shared
+          oidc: true
+          script:
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+            - export AWS_REGION=ap-southeast-3
+            - terraform -chdir=terraform/shared init -input=false
+            - terraform -chdir=terraform/shared apply -input=false -no-color -auto-approve
+    plan-staging:
+      - step:
+          name: plan-staging
+          oidc: true
+          script:
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+            - export AWS_REGION=ap-southeast-3
+            - terraform -chdir=terraform/envs/staging init -input=false
+            - terraform -chdir=terraform/envs/staging plan -input=false -no-color
+    apply-staging:
+      - step:
+          name: apply-staging
+          oidc: true
+          script:
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+            - export AWS_REGION=ap-southeast-3
+            - terraform -chdir=terraform/envs/staging init -input=false
+            - terraform -chdir=terraform/envs/staging apply -input=false -no-color -auto-approve
+    plan-prod:
+      - step:
+          name: plan-prod
+          oidc: true
+          script:
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+            - export AWS_REGION=ap-southeast-3
+            - terraform -chdir=terraform/envs/prod init -input=false
+            - terraform -chdir=terraform/envs/prod plan -input=false -no-color
+    apply-prod:
+      - step:
+          name: apply-prod
+          oidc: true
+          script:
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+            - export AWS_REGION=ap-southeast-3
+            - terraform -chdir=terraform/envs/prod init -input=false
+            - terraform -chdir=terraform/envs/prod apply -input=false -no-color -auto-approve
     infra-oidc-smoke:
       - step:
           name: OIDC smoke — assume learner-atlantis-role + terraform plan
