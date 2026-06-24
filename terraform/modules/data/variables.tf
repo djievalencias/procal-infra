@@ -31,8 +31,8 @@ variable "databases" {
 
 variable "storage_encrypted" {
   type        = bool
-  default     = true
-  description = "Encrypt storage at rest (SSE-KMS). Enabled by default; applies run via learner-atlantis-role, which has the KMS perms. Set false only for a local SSO apply that lacks KMS."
+  default     = false
+  description = "Encrypt storage at rest (SSE-KMS). Defaults to false — the learner SSO identity lacks KMS perms, and toggling it on an existing instance forces a replace. Enable via tfvars on the learner-atlantis-role apply path."
 }
 
 variable "manage_master_user_password" {
