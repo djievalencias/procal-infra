@@ -57,7 +57,7 @@ for d in terraform/modules/network terraform/shared terraform/envs/staging terra
 done
 
 # terraform test — mocked provider, no creds
-for d in terraform/modules/network terraform/shared terraform/modules/data terraform/modules/ci-oidc terraform/modules/boots terraform/bootstrap; do
+for d in terraform/modules/network terraform/shared terraform/modules/data terraform/modules/ci-oidc terraform/modules/boots terraform/modules/s3 terraform/modules/service-asg terraform/modules/secrets terraform/modules/sns-sqs terraform/bootstrap; do
   echo "== test $d =="
   terraform -chdir="$d" init -backend=false -input=false
   terraform -chdir="$d" test

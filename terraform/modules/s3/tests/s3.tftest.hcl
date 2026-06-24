@@ -8,7 +8,6 @@ variables {
   bucket_name = "group5-procal-test-bucket"
 }
 
-# Security invariants that must NEVER drift: block-public-access all-on.
 run "blocks_all_public_access" {
   command = plan
 
@@ -30,7 +29,6 @@ run "blocks_all_public_access" {
   }
 }
 
-# Defaults: versioning enabled, SSE-S3 (AES256), no lifecycle rule.
 run "secure_defaults" {
   command = plan
 
@@ -52,7 +50,23 @@ run "secure_defaults" {
   }
 }
 
-# kms = true switches the encryption algorithm to aws:kms.
+run "state_bucket_safety" {
+  command = plan
+
+  assert {
+    condition     = aws_s3_bucket.this.force_destroy == false
+    error_message = "force_destroy must default to false — a stray destroy must not delete a non-empty bucket."
+  }
+  assert {
+    condition     = one(aws_s3_bucket_server_side_encryption_configuration.this.rule).bucket_key_enabled == true
+    error_message = "S3 Bucket Key must be enabled (cheaper KMS request costs)."
+  }
+  assert {
+    condition     = aws_s3_bucket.this.tags["Name"] == "group5-procal-test-bucket"
+    error_message = "bucket must carry a Name tag matching bucket_name."
+  }
+}
+
 run "kms_encryption" {
   command = plan
 
@@ -66,7 +80,6 @@ run "kms_encryption" {
   }
 }
 
-# A positive expiry value creates exactly one lifecycle rule.
 run "lifecycle_when_requested" {
   command = plan
 
