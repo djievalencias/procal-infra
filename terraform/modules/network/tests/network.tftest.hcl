@@ -1,7 +1,3 @@
-# Unit tests for the network module — plan-only, fully mocked AWS provider.
-# No real AWS calls / credentials. Run from modules/network/:
-#   terraform init -backend=false && terraform test
-
 mock_provider "aws" {}
 
 variables {
@@ -10,7 +6,16 @@ variables {
   tags             = { Project = "procal" }
 }
 
-# The seven subnets exist with the audited CIDRs/AZs (mgmt-public + per-env).
+run "rejects_invalid_vpn_cidr" {
+  command = plan
+
+  variables {
+    staging_vpn_cidr = "not-a-cidr"
+  }
+
+  expect_failures = [var.staging_vpn_cidr]
+}
+
 run "subnets_count_and_cidrs" {
   command = plan
 
@@ -36,9 +41,6 @@ run "subnets_count_and_cidrs" {
   }
 }
 
-# Private route tables egress via the self-owned NAT; public RT goes to the IGW.
-# command = apply: NAT/IGW ids are computed, so equality is only known post-plan
-# (mock_provider generates the ids; still no real AWS calls).
 run "private_routes_use_nat" {
   command = apply
 
@@ -56,7 +58,6 @@ run "private_routes_use_nat" {
   }
 }
 
-# The NAT lives in mgmt-public and OpenVPN is udp/1194 from the internet.
 run "mgmt_nat_and_openvpn" {
   command = apply
 
@@ -74,7 +75,6 @@ run "mgmt_nat_and_openvpn" {
   }
 }
 
-# The public ALB is the only SG open to the internet, and only on 80/443.
 run "public_alb_open_only_on_web_ports" {
   command = plan
 
@@ -92,7 +92,6 @@ run "public_alb_open_only_on_web_ports" {
   }
 }
 
-# Databases only ever accept Postgres from their dora SG (not from the internet).
 run "rds_only_postgres" {
   command = plan
 
@@ -106,7 +105,6 @@ run "rds_only_postgres" {
   }
 }
 
-# Staging + all SSH is VPN-locked to the VPN CIDR, never 0.0.0.0/0.
 run "staging_and_ssh_are_vpn_locked" {
   command = plan
 

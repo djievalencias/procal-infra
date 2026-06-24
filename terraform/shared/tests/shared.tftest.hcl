@@ -25,6 +25,28 @@ run "ssm_policy_is_customer_managed" {
   }
 }
 
+run "iam_policies_grant_expected_actions" {
+  command = plan
+
+  assert {
+    condition     = contains(jsondecode(aws_iam_policy.ssm_access.policy).Statement[0].Action, "ssm:GetParameter")
+    error_message = "ssm_access must allow ssm:GetParameter."
+  }
+  assert {
+    condition     = contains(jsondecode(aws_iam_policy.ssm_access.policy).Statement[0].Action, "ssmmessages:OpenDataChannel")
+    error_message = "ssm_access must allow the ssmmessages channel actions (Session Manager)."
+  }
+  assert {
+    condition     = contains(jsondecode(aws_iam_policy.ssm_access.policy).Statement[0].Action, "ec2messages:GetMessages")
+    error_message = "ssm_access must allow the ec2messages actions (Session Manager)."
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_policy.s3_read["dora"].policy).Statement[0].Action == ["s3:GetObject"]
+    error_message = "s3_read must grant only s3:GetObject (read-only artifact pulls)."
+  }
+}
+
 run "outputs_contract_subnet_shapes" {
   command = plan
 

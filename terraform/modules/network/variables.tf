@@ -8,6 +8,11 @@ variable "staging_vpn_cidr" {
   description = "OpenVPN client CIDR allowed to reach staging (and SSH on both envs)."
   type        = string
   default     = "10.8.0.0/24"
+
+  validation {
+    condition     = can(cidrhost(var.staging_vpn_cidr, 0))
+    error_message = "staging_vpn_cidr must be a valid CIDR (e.g. 10.8.0.0/24)."
+  }
 }
 
 variable "tags" {

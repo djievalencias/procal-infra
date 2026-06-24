@@ -1,8 +1,3 @@
-# Unit tests for modules/data — against a fully mocked AWS provider (no creds,
-# no real resources). random_password (hashicorp/random) runs for real — it's
-# pure compute. Run from modules/data:
-#   terraform init -backend=false && terraform test
-
 mock_provider "aws" {}
 
 variables {
@@ -17,15 +12,9 @@ variables {
   }
 }
 
-# Default path is KMS-free: storage unencrypted, RDS does NOT manage the
-# password (the module generates one), and connection outputs are keyed by db.
 run "kms_free_defaults" {
   command = apply
 
-  assert {
-    condition     = aws_db_instance.this["rds"].storage_encrypted == false
-    error_message = "Default must be unencrypted storage (learner identity lacks KMS perms)."
-  }
   assert {
     condition     = aws_db_instance.this["rds"].manage_master_user_password != true
     error_message = "Default must NOT let RDS manage the master password (that needs KMS)."
@@ -40,8 +29,6 @@ run "kms_free_defaults" {
   }
 }
 
-# Managed-password mode: the toggle enables the RDS-managed secret, and the
-# module must leave password null (the two ConflictWith in the provider).
 run "managed_password_mode" {
   command = apply
 
@@ -59,16 +46,75 @@ run "managed_password_mode" {
   }
 }
 
-# Encryption is a static toggle.
-run "encryption_on" {
+run "encrypted_by_default" {
   command = plan
-
-  variables {
-    storage_encrypted = true
-  }
 
   assert {
     condition     = aws_db_instance.this["rds"].storage_encrypted == true
-    error_message = "storage_encrypted=true must enable storage encryption."
+    error_message = "storage must be encrypted by default (SSE-KMS, applied via learner-atlantis-role)."
+  }
+}
+
+run "encryption_can_be_disabled" {
+  command = plan
+
+  variables {
+    storage_encrypted = false
+  }
+
+  assert {
+    condition     = aws_db_instance.this["rds"].storage_encrypted == false
+    error_message = "storage_encrypted=false must disable encryption (escape hatch for a local SSO apply without KMS)."
+  }
+}
+
+run "defaults_are_cost_safe" {
+  command = plan
+
+  assert {
+    condition     = aws_db_instance.this["rds"].multi_az == false
+    error_message = "multi_az must default to false (single-AZ is the cost-safe default)."
+  }
+  assert {
+    condition     = aws_db_instance.this["rds"].apply_immediately == true
+    error_message = "apply_immediately must default to true (fine for staging iteration)."
+  }
+}
+
+run "prod_safety_knobs" {
+  command = plan
+
+  variables {
+    databases = {
+      rds = {
+        instance_class      = "db.t4g.small"
+        allocated_storage   = 20
+        multi_az            = true
+        apply_immediately   = false
+        deletion_protection = true
+        skip_final_snapshot = false
+      }
+    }
+  }
+
+  assert {
+    condition     = aws_db_instance.this["rds"].multi_az == true
+    error_message = "prod must run Multi-AZ."
+  }
+  assert {
+    condition     = aws_db_instance.this["rds"].apply_immediately == false
+    error_message = "prod must NOT apply changes immediately (avoid disruptive mid-day applies)."
+  }
+  assert {
+    condition     = aws_db_instance.this["rds"].deletion_protection == true
+    error_message = "prod must have deletion protection on."
+  }
+  assert {
+    condition     = aws_db_instance.this["rds"].skip_final_snapshot == false
+    error_message = "prod must take a final snapshot on destroy."
+  }
+  assert {
+    condition     = aws_db_instance.this["rds"].final_snapshot_identifier != null
+    error_message = "a final snapshot identifier must be set when skip_final_snapshot is false."
   }
 }
