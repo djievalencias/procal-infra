@@ -69,8 +69,11 @@ locking, no DynamoDB).
   install + the client-CIDR→ENI routes on the private route tables are **deferred**
   (do them over `aws ssm start-session`).
 - Route 53 zones (`devopsinstitute.id`, `procal.devopsinstitute.id`,
-  `private.devopsinstitute.id`) and the maps ACM cert are **referenced (data
-  sources), never created.**
+  `private.devopsinstitute.id`) are **referenced (data sources), never created.**
+- The prod ALB **ACM certs ARE created** (with DNS validation) by `modules/acm-cert`
+  in `envs/prod/edge.tf` — the maps cert (`group5-procal.*` + `-api` SAN) and the
+  intalb cert. This replaced the old "reference the existing cert" data source that
+  `shared/` used to expose as `maps_certificate_arn` (now removed).
 
 ## Hard rules (do not break)
 
