@@ -69,7 +69,7 @@ output "ci_oidc_provider_arn" {
 }
 
 module "atlantis_secret" {
-  source      = "../../modules/secrets"
+  source      = "../modules/secrets"
   name_prefix = var.name_prefix
   secrets = var.atlantis_secrets
 }
