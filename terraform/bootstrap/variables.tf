@@ -26,3 +26,15 @@ variable "app_repos" {
   type        = map(string)
   description = "Per-app deploy roles: app name -> its Bitbucket repo UUID. Pins each role's sub to {repo}:*."
 }
+
+variable "name_prefix" {
+  type        = string
+  description = "Prefix for all resource names (e.g. group5-procal)."
+}
+
+variable "atlantis_secrets" {
+  type = map(object({
+    description = optional(string, "Managed app credentials.")
+  }))
+  description = "App secrets to create, keyed by service name set in terraform.tfvars."
+}

@@ -68,13 +68,8 @@ output "ci_oidc_provider_arn" {
   value       = module.ci_oidc.oidc_provider_arn
 }
 
-resource "aws_secretsmanager_secret" "atlantis" {
-  name        = "group5-procal-atlantis-secret"
-  description = "Atlantis Bitbucket access token + webhook secret (filled out-of-band)."
-  tags        = { Name = "group5-procal-atlantis" }
-}
-
-output "atlantis_secret_arn" {
-  description = "ARN of the Atlantis credentials secret (filled out-of-band)."
-  value       = aws_secretsmanager_secret.atlantis.arn
+module "atlantis_secret" {
+  source      = "../../modules/secrets"
+  name_prefix = var.name_prefix
+  secrets = var.atlantis_secrets
 }

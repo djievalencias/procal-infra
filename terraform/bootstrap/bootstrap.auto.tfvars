@@ -12,3 +12,8 @@ app_repos = {
   dora  = "{d0086a05-2a9d-4662-aadf-c9f3d5822746}"
   boots = "{54ce1614-15cc-47fa-8bde-c6246744d68a}"
 }
+
+name_prefix = "group5-procal"
+atlantis_secrets = {
+  atlantis = { description = "Atlantis Bitbucket access token + webhook secret." }
+}

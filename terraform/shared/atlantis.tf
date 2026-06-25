@@ -1,15 +1,8 @@
-# Atlantis identity + compute (the ingress ALB is in atlantis-alb.tf).
-#
-# Atlantis runs Terraform by ASSUMING the unboundaried, mentor-owned
-# learner-atlantis-role (var.atlantis_role_arn) — boundaried roles can't do
-# Route 53, so Atlantis's own instance role only needs sts:AssumeRole to it.
-#
-# Runs as a binary under systemd. Reuses the generic instance + instance-iam
-# modules. The EC2's user_data INSTALLS atlantis but leaves the service STOPPED;
-# activation (populate the secret, finish the systemd ExecStart + start it,
-# atlantis.yaml, webhook) is Phase 3 — see docs/atlantis/setup.md.
 
-# Customer-managed policy: allow assuming the mentor-owned Atlantis role.
+locals {
+  secret-name = "${var.name_prefix}-atlantis-sm"
+}
+
 resource "aws_iam_policy" "atlantis_assume" {
   name        = "${var.name_prefix}-atlantis-assume-policy"
   description = "Allow the Atlantis instance role to assume the unboundaried learner-atlantis-role."
@@ -43,7 +36,7 @@ resource "aws_iam_policy" "atlantis_secret_read" {
       Sid      = "ReadAtlantisSecret"
       Effect   = "Allow"
       Action   = ["secretsmanager:GetSecretValue"]
-      Resource = "arn:aws:secretsmanager:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:secret:${var.name_prefix}-atlantis-*"
+      Resource = "arn:aws:secretsmanager:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:secret:${local.secret-name}-*"
     }]
   })
 }
@@ -77,7 +70,7 @@ module "atlantis_ec2" {
   user_data = templatefile("${path.module}/templates/atlantis-bootstrap.sh.tftpl", {
     atlantis_version = var.atlantis_version
     atlantis_hostname = var.atlantis_hostname
-    secret_name      = "${var.name_prefix}-atlantis-secret"
+    secret_name      = local.secret-name
     secret_region    = data.aws_region.current.name
     bitbucket_user   = var.atlantis_bitbucket_user
     repo_allowlist   = var.atlantis_repo_allowlist
