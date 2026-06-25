@@ -67,3 +67,14 @@ output "ci_oidc_provider_arn" {
   description = "ARN of the (referenced) Bitbucket OIDC provider."
   value       = module.ci_oidc.oidc_provider_arn
 }
+
+resource "aws_secretsmanager_secret" "atlantis" {
+  name        = "group5-procal-atlantis"
+  description = "Atlantis Bitbucket access token + webhook secret (filled out-of-band)."
+  tags        = { Name = "group5-procal-atlantis" }
+}
+
+output "atlantis_secret_arn" {
+  description = "ARN of the Atlantis credentials secret (filled out-of-band)."
+  value       = aws_secretsmanager_secret.atlantis.arn
+}
