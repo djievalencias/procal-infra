@@ -28,10 +28,36 @@ id atlantis &>/dev/null || useradd --system --home /opt/atlantis --shell /usr/sb
 mkdir -p /opt/atlantis/data
 chown -R atlantis:atlantis /opt/atlantis
 
-# --- systemd unit (left DISABLED; Phase 3 fills config + enables it) ---
-# ExecStart is a placeholder skeleton. Phase 3 supplies the real flags
-# (--gh/--bitbucket-*, --repo-allowlist, --atlantis-url, webhook secret, the
-# AWS assume-role config) — with secrets sourced from Secrets Manager, not here.
+# jq + awscli are needed by the launcher to resolve the secret at start.
+apt-get install -y jq awscli
+
+# --- launcher: resolves the secret REFERENCE -> values in memory, then execs ---
+# Atlantis has no native Secrets Manager support, so this thin wrapper fetches
+# the secret (named by the ATLANTIS_SECRET_* env vars set in the unit), exports
+# the token + webhook secret as in-memory env vars, and exec's the server.
+# The secret value is NEVER written to disk or to the unit file.
+# Expected secret JSON: { "bitbucket_token": "...", "bitbucket_webhook_secret": "..." }
+cat >/usr/local/bin/atlantis-start.sh <<'LAUNCH'
+#!/bin/bash
+set -euo pipefail
+SECRET_JSON="$(aws secretsmanager get-secret-value \
+  --secret-id "$ATLANTIS_SECRET_NAME" --region "$ATLANTIS_SECRET_REGION" \
+  --query SecretString --output text)"
+export ATLANTIS_BITBUCKET_TOKEN="$(echo "$SECRET_JSON" | jq -r .bitbucket_token)"
+export ATLANTIS_BITBUCKET_WEBHOOK_SECRET="$(echo "$SECRET_JSON" | jq -r .bitbucket_webhook_secret)"
+exec /usr/local/bin/atlantis server \
+  --atlantis-url="https://${atlantis_hostname}" \
+  --bitbucket-user="${bitbucket_user}" \
+  --repo-allowlist="${repo_allowlist}" \
+  --data-dir=/opt/atlantis/data \
+  --port=4141 \
+  --write-git-creds
+LAUNCH
+chmod 0755 /usr/local/bin/atlantis-start.sh
+
+# --- systemd unit (left STOPPED in Phase 1) ---
+# Only SAFE secret REFERENCES (region + name) live here — never the values.
+# The launcher resolves them to real values in memory at start.
 cat >/etc/systemd/system/atlantis.service <<'UNIT'
 [Unit]
 Description=Atlantis (Terraform PR automation)
@@ -41,9 +67,9 @@ Wants=network-online.target
 [Service]
 User=atlantis
 WorkingDirectory=/opt/atlantis
-# TODO(Phase 3): real ExecStart with server flags; secrets via EnvironmentFile
-# populated from Secrets Manager ("${secret_name}") at start, NOT hardcoded.
-ExecStart=/usr/local/bin/atlantis version
+Environment="ATLANTIS_SECRET_REGION=${secret_region}"
+Environment="ATLANTIS_SECRET_NAME=${secret_name}"
+ExecStart=/usr/local/bin/atlantis-start.sh
 Restart=always
 RestartSec=5
 
@@ -52,6 +78,7 @@ WantedBy=multi-user.target
 UNIT
 
 systemctl daemon-reload
-# NOTE: intentionally NOT enabled/started. Phase 3:
+# NOTE: intentionally NOT enabled/started in Phase 1. To activate (Phase 3),
+# after the secret value is populated + the Bitbucket webhook points here:
 #   sudo systemctl enable --now atlantis
 echo "atlantis ${atlantis_version} installed (service left stopped — Phase 1)."

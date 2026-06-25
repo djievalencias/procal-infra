@@ -28,3 +28,6 @@ atlantis_hostname = "group5-procal-atlantis.devopsinstitute.id"
 # atlantis_bitbucket_ip_cidrs = [
 #   "x.x.x.x/yy",
 # ]
+
+atlantis_bitbucket_user = "Atlantis"
+atlantis_repo_allowlist = "bitbucket.org/academytools/procal-infra-5"

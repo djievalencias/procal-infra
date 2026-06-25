@@ -76,6 +76,10 @@ module "atlantis_ec2" {
   associate_public_ip_address = false
   user_data = templatefile("${path.module}/templates/atlantis-bootstrap.sh.tftpl", {
     atlantis_version = var.atlantis_version
-    secret_name      = "${var.name_prefix}-atlantis"
+    atlantis_hostname = var.atlantis_hostname
+    secret_name      = "${var.name_prefix}-atlantis-secret"
+    secret_region    = data.aws_region.current.name
+    bitbucket_user   = var.atlantis_bitbucket_user
+    repo_allowlist   = var.atlantis_repo_allowlist
   })
 }

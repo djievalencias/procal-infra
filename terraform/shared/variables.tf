@@ -63,3 +63,13 @@ variable "atlantis_bitbucket_ip_cidrs" {
   default     = []
   description = "Bitbucket's published webhook source IP CIDRs — the ONLY sources allowed inbound on the Atlantis ALB. Fill from Atlassian's IP-ranges page. Empty = no inbound allowed (ALB built but unreachable until set)."
 }
+
+variable "atlantis_bitbucket_user" {
+  type        = string
+  description = "Bitbucket username Atlantis authenticates as (atlantis server --bitbucket-user). Set for Phase 3 activation."
+}
+
+variable "atlantis_repo_allowlist" {
+  type        = string
+  description = "Repos Atlantis operates on (atlantis server --repo-allowlist)."
+}

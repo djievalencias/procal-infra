@@ -69,7 +69,7 @@ output "ci_oidc_provider_arn" {
 }
 
 resource "aws_secretsmanager_secret" "atlantis" {
-  name        = "group5-procal-atlantis"
+  name        = "group5-procal-atlantis-secret"
   description = "Atlantis Bitbucket access token + webhook secret (filled out-of-band)."
   tags        = { Name = "group5-procal-atlantis" }
 }
