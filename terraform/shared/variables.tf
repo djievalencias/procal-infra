@@ -61,7 +61,7 @@ variable "atlantis_hostname" {
 variable "atlantis_bitbucket_ip_cidrs" {
   type        = list(string)
   default     = []
-  description = "Bitbucket's published webhook source IP CIDRs — the ONLY sources allowed inbound on the Atlantis ALB. Fill from Atlassian's IP-ranges page. Empty = no inbound allowed (ALB built but unreachable until set)."
+  description = "Bitbucket's published webhook source IP CIDRs — the ONLY sources allowed inbound (443) on the public Atlantis EC2 SG. Normally auto-filled from Atlassian's IP-ranges feed; set this only to override. Empty + no feed = no inbound allowed (instance built but unreachable)."
 }
 
 variable "atlantis_bitbucket_user" {

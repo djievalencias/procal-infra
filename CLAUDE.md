@@ -8,8 +8,10 @@ captures the invariants and conventions that must not be broken.
 
 `procal-infra` v2 is a **from-scratch, Terraform-only** rewrite of the group5
 "procal" infrastructure (the `maps`, `dora`, and `boots` apps). **No Ansible, no
-Packer, no baked AMIs** — instances boot a stock AL2023 AMI + cloud-init
-`user_data`. The pre-rewrite IaC is preserved on branch `archive/pre-rewrite`.
+Packer, no baked AMIs** — instances boot a stock AMI + cloud-init `user_data`.
+App/staging/prod/Atlantis instances run **Ubuntu 22.04 (Jammy)** (`modules/instance`,
+`modules/service-asg` → use `apt-get` in user_data); only the **OpenVPN box is
+AL2023** (`shared/vpn.tf`). The pre-rewrite IaC is preserved on branch `archive/pre-rewrite`.
 
 - **AWS account:** `092201262369` · **region:** `ap-southeast-3`
 - **Local apply identity:** the SSO profile `092201262369_AWS-Learners-Permission`
@@ -61,8 +63,10 @@ locking, no DynamoDB).
 - The VPC is **self-owned**: `module.network` creates `aws_vpc` (`10.20.0.0/16`)
   + IGW + a **single NAT** (one EIP) + 7 subnets + 3 route tables + SGs. A
   dedicated `mgmt-public` subnet (`10.20.0.0/24`) hosts the NAT and the OpenVPN box.
-- Private subnets reach the internet via the NAT; only the public ALB SG is
-  internet-facing (80/443). Staging and all SSH are locked to `staging_vpn_cidr`.
+- Private subnets reach the internet via the NAT. Internet-facing SGs: the public
+  ALB SG (80/443) and the **Atlantis EC2 SG** (443, locked to Bitbucket webhook
+  CIDRs — Atlantis is a public box that terminates its own TLS, no ALB). Staging
+  and all SSH are locked to `staging_vpn_cidr`.
 - **OpenVPN** (`shared/vpn.tf`): a dedicated EC2 (AL2023, `source_dest_check=off`,
   EIP, **SSM-only** admin) is how you reach private subnets. `staging_vpn_cidr`
   (`10.8.0.0/24`) is the **OpenVPN client CIDR**, not a single host. The OpenVPN
