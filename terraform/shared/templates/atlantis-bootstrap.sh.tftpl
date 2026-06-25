@@ -70,6 +70,14 @@ if [ -d /etc/letsencrypt/live ]; then
   chmod -R g+rX /etc/letsencrypt/live /etc/letsencrypt/archive || true
 fi
 
+cat >/opt/atlantis/repos.yaml <<'REPOS'
+repos:
+  - id: /.*/
+    apply_requirements: [approved, mergeable]
+REPOS
+chown atlantis:atlantis /opt/atlantis/repos.yaml
+chmod 0644 /opt/atlantis/repos.yaml
+
 
 # --- launcher: resolves the secret REFERENCE -> values in memory, then execs ---
 cat >/usr/local/bin/atlantis-start.sh <<'LAUNCH'
@@ -88,6 +96,7 @@ exec /usr/local/bin/atlantis server \
   --bitbucket-token="$ATLANTIS_BITBUCKET_TOKEN" \
   --bitbucket-webhook-secret="$ATLANTIS_BITBUCKET_WEBHOOK_SECRET" \
   --repo-allowlist="${repo_allowlist}" \
+  --repo-config=/opt/atlantis/repos.yaml \
   --data-dir=/opt/atlantis/data \
   --port=443 \
   --default-tf-version=v1.15.6 \
