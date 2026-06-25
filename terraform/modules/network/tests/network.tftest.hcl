@@ -1,9 +1,10 @@
 mock_provider "aws" {}
 
 variables {
-  vpc_cidr         = "10.20.0.0/16"
-  staging_vpn_cidr = "10.8.0.0/24"
-  tags             = { Project = "procal" }
+  vpc_cidr                    = "10.20.0.0/16"
+  staging_vpn_cidr            = "10.8.0.0/24"
+  atlantis_bitbucket_ip_cidrs = ["18.205.93.0/25"]
+  tags                        = { Project = "procal" }
 }
 
 run "rejects_invalid_vpn_cidr" {
