@@ -51,6 +51,30 @@ resource "aws_iam_policy" "atlantis_secret_read" {
   })
 }
 
+resource "aws_iam_policy" "atlantis_certbot_dns" {
+  name        = "${var.name_prefix}-atlantis-certbot-dns-policy"
+  description = "certbot DNS-01: write ACME TXT records in the public Route53 zone."
+  tags        = { Name = "${var.name_prefix}-atlantis-certbot-dns-policy" }
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ChangeRecordsInPublicZone"
+        Effect   = "Allow"
+        Action   = ["route53:ChangeResourceRecordSets"]
+        Resource = "arn:aws:route53:::hostedzone/${data.aws_route53_zone.public.zone_id}"
+      },
+      {
+        Sid      = "ListAndPollChanges"
+        Effect   = "Allow"
+        Action   = ["route53:ListHostedZones", "route53:GetChange"]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
 module "iam_atlantis" {
   source      = "../modules/instance-iam"
   name_prefix = var.name_prefix
@@ -59,6 +83,7 @@ module "iam_atlantis" {
     ssm    = aws_iam_policy.ssm_access.arn
     assume = aws_iam_policy.atlantis_assume.arn
     secret = aws_iam_policy.atlantis_secret_read.arn
+    dns    = aws_iam_policy.atlantis_certbot_dns.arn
   }
 }
 

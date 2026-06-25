@@ -446,7 +446,7 @@ resource "aws_vpc_security_group_egress_rule" "bitbucket_runner" {
 
 resource "aws_security_group" "atlantis" {
   name        = "${local.name}-atlantis-sg"
-  description = "Atlantis public EC2. Inbound 443 from Bitbucket webhook IPs; 80 from anywhere for ACME; egress all."
+  description = "Atlantis public EC2. Inbound 443 from Bitbucket webhook IPs only; egress all."
   vpc_id      = aws_vpc.this.id
   tags        = { Name = "${local.name}-atlantis-sg" }
 }
@@ -459,17 +459,9 @@ resource "aws_vpc_security_group_ingress_rule" "atlantis_https" {
   cidr_ipv4         = each.value
   description       = "HTTPS from a Bitbucket webhook source range"
 }
-resource "aws_vpc_security_group_ingress_rule" "atlantis_acme_http" {
-  security_group_id = aws_security_group.atlantis.id
-  ip_protocol       = "tcp"
-  from_port         = 80
-  to_port           = 80
-  cidr_ipv4         = "0.0.0.0/0"
-  description       = "HTTP from anywhere for the Let's Encrypt HTTP-01 challenge"
-}
 resource "aws_vpc_security_group_egress_rule" "atlantis" {
   security_group_id = aws_security_group.atlantis.id
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
-  description       = "All egress (Bitbucket API, AWS APIs, ACME/Let's Encrypt)."
+  description       = "All egress (Bitbucket API, AWS APIs incl. Route53, ACME/Let's Encrypt)."
 }

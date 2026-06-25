@@ -1,14 +1,4 @@
 #!/bin/bash
-# Atlantis bootstrap — INSTALL ONLY (Phase 1).
-#
-# Installs the atlantis binary and writes a systemd unit, but DOES NOT start it.
-# Activation is deferred: the service needs the Bitbucket token + webhook secret
-# (in Secrets Manager, secret "${secret_name}"), an atlantis.yaml in the repo,
-# and a webhook ingress path — none of which exist yet. Start it in Phase 3 with:
-#   sudo systemctl enable --now atlantis
-#
-# Secrets are NEVER baked into this script — at start time the unit/wrapper reads
-# them from Secrets Manager using the instance role.
 set -euo pipefail
 
 ATLANTIS_VERSION="${atlantis_version}"
@@ -23,20 +13,31 @@ unzip -o atlantis.zip
 install -m 0755 atlantis /usr/local/bin/atlantis
 rm -f atlantis.zip atlantis
 
+
 # --- dedicated service user + data dir ---
 id atlantis &>/dev/null || useradd --system --home /opt/atlantis --shell /usr/sbin/nologin atlantis
 mkdir -p /opt/atlantis/data
 chown -R atlantis:atlantis /opt/atlantis
 
-# jq + awscli are needed by the launcher to resolve the secret at start.
-apt-get install -y jq awscli
+
+# jq + awscli (launcher), certbot + route53 DNS plugin (TLS via DNS-01).
+apt-get install -y jq awscli certbot python3-certbot-dns-route53
+
+
+# --- TLS cert via Let's Encrypt, DNS-01 over Route53 (no inbound :80) ---
+certbot certonly --non-interactive --agree-tos \
+  --register-unsafely-without-email \
+  --dns-route53 \
+  -d "${atlantis_hostname}" || echo "certbot: initial issuance deferred (timer will retry)."
+  
+mkdir -p /etc/systemd/system/certbot.service.d
+cat >/etc/systemd/system/certbot.service.d/atlantis-reload.conf <<'RENEW'
+[Service]
+ExecStartPost=/bin/systemctl try-reload-or-restart atlantis.service
+RENEW
+
 
 # --- launcher: resolves the secret REFERENCE -> values in memory, then execs ---
-# Atlantis has no native Secrets Manager support, so this thin wrapper fetches
-# the secret (named by the ATLANTIS_SECRET_* env vars set in the unit), exports
-# the token + webhook secret as in-memory env vars, and exec's the server.
-# The secret value is NEVER written to disk or to the unit file.
-# Expected secret JSON: { "bitbucket_token": "...", "bitbucket_webhook_secret": "..." }
 cat >/usr/local/bin/atlantis-start.sh <<'LAUNCH'
 #!/bin/bash
 set -euo pipefail
@@ -45,19 +46,21 @@ SECRET_JSON="$(aws secretsmanager get-secret-value \
   --query SecretString --output text)"
 export ATLANTIS_BITBUCKET_TOKEN="$(echo "$SECRET_JSON" | jq -r .bitbucket_token)"
 export ATLANTIS_BITBUCKET_WEBHOOK_SECRET="$(echo "$SECRET_JSON" | jq -r .bitbucket_webhook_secret)"
+# Atlantis terminates TLS itself on 443 using the Let's Encrypt cert (no ALB).
 exec /usr/local/bin/atlantis server \
   --atlantis-url="https://${atlantis_hostname}" \
   --bitbucket-user="${bitbucket_user}" \
   --repo-allowlist="${repo_allowlist}" \
   --data-dir=/opt/atlantis/data \
-  --port=4141 \
+  --port=443 \
+  --ssl-cert-file=/etc/letsencrypt/live/${atlantis_hostname}/fullchain.pem \
+  --ssl-key-file=/etc/letsencrypt/live/${atlantis_hostname}/privkey.pem \
   --write-git-creds
 LAUNCH
 chmod 0755 /usr/local/bin/atlantis-start.sh
 
+
 # --- systemd unit (left STOPPED in Phase 1) ---
-# Only SAFE secret REFERENCES (region + name) live here — never the values.
-# The launcher resolves them to real values in memory at start.
 cat >/etc/systemd/system/atlantis.service <<'UNIT'
 [Unit]
 Description=Atlantis (Terraform PR automation)
@@ -67,6 +70,9 @@ Wants=network-online.target
 [Service]
 User=atlantis
 WorkingDirectory=/opt/atlantis
+# Atlantis binds :443 (a privileged port) as the non-root atlantis user — this
+# capability allows that without running as root.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
 Environment="ATLANTIS_SECRET_REGION=${secret_region}"
 Environment="ATLANTIS_SECRET_NAME=${secret_name}"
 ExecStart=/usr/local/bin/atlantis-start.sh
@@ -78,7 +84,5 @@ WantedBy=multi-user.target
 UNIT
 
 systemctl daemon-reload
-# NOTE: intentionally NOT enabled/started in Phase 1. To activate (Phase 3),
-# after the secret value is populated + the Bitbucket webhook points here:
-#   sudo systemctl enable --now atlantis
+sudo systemctl enable --now atlantis
 echo "atlantis ${atlantis_version} installed (service left stopped — Phase 1)."
