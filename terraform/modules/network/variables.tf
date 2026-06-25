@@ -15,6 +15,12 @@ variable "staging_vpn_cidr" {
   }
 }
 
+variable "atlantis_bitbucket_ip_cidrs" {
+  description = "Bitbucket webhook source IP CIDRs allowed inbound on the Atlantis ALB (443). Empty = no inbound (ALB unreachable until set)."
+  type        = list(string)
+  default     = []
+}
+
 variable "tags" {
   description = "Base tags applied to all network resources."
   type        = map(string)

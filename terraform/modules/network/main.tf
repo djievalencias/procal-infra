@@ -443,3 +443,45 @@ resource "aws_vpc_security_group_egress_rule" "bitbucket_runner" {
   cidr_ipv4         = "0.0.0.0/0"
   description       = "All egress (package installs, plugin downloads via NAT)."
 }
+
+resource "aws_security_group" "atlantis_alb" {
+  name        = "${local.name}-atlantis-alb-sg"
+  description = "Atlantis ALB. Inbound 443 from Bitbucket webhook IPs only; forwards to Atlantis on 4141."
+  vpc_id      = aws_vpc.this.id
+  tags        = { Name = "${local.name}-atlantis-alb-sg" }
+}
+resource "aws_vpc_security_group_ingress_rule" "atlantis_alb_https" {
+  for_each          = toset(var.atlantis_bitbucket_ip_cidrs)
+  security_group_id = aws_security_group.atlantis_alb.id
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  cidr_ipv4         = each.value
+  description       = "HTTPS from a Bitbucket webhook source range"
+}
+resource "aws_vpc_security_group_egress_rule" "atlantis_alb_all" {
+  security_group_id = aws_security_group.atlantis_alb.id
+  ip_protocol       = "-1"
+  cidr_ipv4         = "0.0.0.0/0"
+}
+
+resource "aws_security_group" "atlantis" {
+  name        = "${local.name}-atlantis-sg"
+  description = "Atlantis server. Inbound 4141 from the Atlantis ALB only; egress to Bitbucket and AWS APIs."
+  vpc_id      = aws_vpc.this.id
+  tags        = { Name = "${local.name}-atlantis-sg" }
+}
+resource "aws_vpc_security_group_ingress_rule" "atlantis_from_alb" {
+  security_group_id            = aws_security_group.atlantis.id
+  ip_protocol                  = "tcp"
+  from_port                    = 4141
+  to_port                      = 4141
+  referenced_security_group_id = aws_security_group.atlantis_alb.id
+  description                  = "Atlantis :4141 from the ALB"
+}
+resource "aws_vpc_security_group_egress_rule" "atlantis" {
+  security_group_id = aws_security_group.atlantis.id
+  ip_protocol       = "-1"
+  cidr_ipv4         = "0.0.0.0/0"
+  description       = "All egress (Bitbucket API/webhooks return path, AWS APIs via NAT)."
+}
