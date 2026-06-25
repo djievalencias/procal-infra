@@ -37,7 +37,7 @@ run "artifacts_bucket_name" {
   command = plan
 
   assert {
-    condition     = aws_s3_bucket.artifacts.bucket == "group5-procal-artifacts"
+    condition     = output.artifacts_bucket == "group5-procal-artifacts"
     error_message = "artifacts bucket name drifted."
   }
 }

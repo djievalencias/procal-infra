@@ -3,6 +3,11 @@ output "bucket_id" {
   description = "Bucket name/id (e.g. for backend config or aws s3 cp)."
 }
 
+output "bucket_name" {
+  value       = aws_s3_bucket.this.bucket
+  description = "The bucket's configured name (the bucket argument; known at plan time, unlike id)."
+}
+
 output "bucket_arn" {
   value       = aws_s3_bucket.this.arn
   description = "Bucket ARN (e.g. for IAM policy Resource entries)."
