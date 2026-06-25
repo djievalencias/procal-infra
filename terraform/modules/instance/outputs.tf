@@ -8,6 +8,11 @@ output "private_ip" {
   description = "Private IP — used for the private-zone A record (edge.tf)."
 }
 
+output "public_ip" {
+  value       = aws_instance.this.public_ip
+  description = "Public IP (empty for private instances) — for a public A record."
+}
+
 output "name" {
   value       = local.name
   description = "Full instance name."

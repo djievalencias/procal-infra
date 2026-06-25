@@ -1,6 +1,19 @@
 
 locals {
-  secret-name = "${var.name_prefix}-atlantis-sm"
+  secret_name = "${var.name_prefix}-atlantis-sm"
+}
+
+data "http" "atlassian_ip_ranges" {
+  url = "https://ip-ranges.atlassian.com/"
+}
+
+locals {
+  _atlassian_egress_cidrs = [
+    for item in jsondecode(data.http.atlassian_ip_ranges.response_body).items :
+    item.cidr
+    if contains(item.direction, "egress") && can(cidrhost(item.cidr, 0)) && !strcontains(item.cidr, ":")
+  ]
+  atlantis_alb_cidrs = length(var.atlantis_bitbucket_ip_cidrs) > 0 ? var.atlantis_bitbucket_ip_cidrs : local._atlassian_egress_cidrs
 }
 
 resource "aws_iam_policy" "atlantis_assume" {
@@ -19,9 +32,6 @@ resource "aws_iam_policy" "atlantis_assume" {
   })
 }
 
-# Read the Atlantis credentials secret (created in bootstrap as
-# "group5-procal-atlantis"). Scoped by the known name + "-*" so we don't have to
-# read bootstrap's LOCAL state. The "-*" covers Secrets Manager's random suffix.
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
@@ -36,13 +46,11 @@ resource "aws_iam_policy" "atlantis_secret_read" {
       Sid      = "ReadAtlantisSecret"
       Effect   = "Allow"
       Action   = ["secretsmanager:GetSecretValue"]
-      Resource = "arn:aws:secretsmanager:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:secret:${local.secret-name}-*"
+      Resource = "arn:aws:secretsmanager:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:secret:${local.secret_name}-*"
     }]
   })
 }
 
-# Atlantis instance role + profile (boundary + SSM via the shared policy, plus
-# the assume-role and secret-read policies above).
 module "iam_atlantis" {
   source      = "../modules/instance-iam"
   name_prefix = var.name_prefix
@@ -54,25 +62,37 @@ module "iam_atlantis" {
   }
 }
 
-# The Atlantis EC2 — private subnet, no public IP, SSM-managed.
-# user_data INSTALLS atlantis but leaves the service stopped (Phase 1); the
-# secret name is passed so Phase 3 config can read it from Secrets Manager.
 module "atlantis_ec2" {
   source                      = "../modules/instance"
   name_prefix                 = var.name_prefix
   service                     = "atlantis"
   instance_type               = var.atlantis_instance_type
   root_volume_size            = 20
-  subnet_id                   = module.network.staging_private_subnet_ids[0]
+  subnet_id                   = module.network.prod_public_subnet_ids[0]
   security_group_ids          = [module.network.sg_atlantis_id]
   instance_profile_name       = module.iam_atlantis.instance_profile_name
-  associate_public_ip_address = false
+  associate_public_ip_address = true
   user_data = templatefile("${path.module}/templates/atlantis-bootstrap.sh.tftpl", {
-    atlantis_version = var.atlantis_version
+    atlantis_version  = var.atlantis_version
     atlantis_hostname = var.atlantis_hostname
-    secret_name      = local.secret-name
-    secret_region    = data.aws_region.current.name
-    bitbucket_user   = var.atlantis_bitbucket_user
-    repo_allowlist   = var.atlantis_repo_allowlist
+    secret_name       = local.secret_name
+    secret_region     = data.aws_region.current.name
+    bitbucket_user    = var.atlantis_bitbucket_user
+    repo_allowlist    = var.atlantis_repo_allowlist
   })
+}
+
+resource "aws_route53_record" "atlantis" {
+  zone_id = data.aws_route53_zone.public.zone_id
+  name    = var.atlantis_hostname
+  type    = "A"
+  ttl     = 300
+  records = [module.atlantis_ec2.public_ip]
+
+  lifecycle {
+    precondition {
+      condition     = module.atlantis_ec2.public_ip != ""
+      error_message = "module.atlantis_ec2.public_ip is empty; cannot create Route53 record."
+    }
+  }
 }

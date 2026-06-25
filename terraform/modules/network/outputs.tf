@@ -87,7 +87,3 @@ output "sg_bitbucket_runner_id" {
 output "sg_atlantis_id" {
   value = aws_security_group.atlantis.id
 }
-
-output "sg_atlantis_alb_id" {
-  value = aws_security_group.atlantis_alb.id
-}

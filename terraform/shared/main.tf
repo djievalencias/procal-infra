@@ -12,7 +12,7 @@ module "network" {
   vpc_cidr         = var.vpc_cidr
   staging_vpn_cidr = var.staging_vpn_cidr
   # Self-updating from Atlassian's IP feed (local.atlantis_alb_cidrs in
-  # atlantis-alb.tf); the var is an optional override.
+  # atlantis.tf); the var is an optional override.
   atlantis_bitbucket_ip_cidrs = local.atlantis_alb_cidrs
 }
 
