@@ -1,0 +1,57 @@
+#!/bin/bash
+# Atlantis bootstrap — INSTALL ONLY (Phase 1).
+#
+# Installs the atlantis binary and writes a systemd unit, but DOES NOT start it.
+# Activation is deferred: the service needs the Bitbucket token + webhook secret
+# (in Secrets Manager, secret "${secret_name}"), an atlantis.yaml in the repo,
+# and a webhook ingress path — none of which exist yet. Start it in Phase 3 with:
+#   sudo systemctl enable --now atlantis
+#
+# Secrets are NEVER baked into this script — at start time the unit/wrapper reads
+# them from Secrets Manager using the instance role.
+set -euo pipefail
+
+ATLANTIS_VERSION="${atlantis_version}"
+ARCH="linux_amd64"
+
+# --- install the binary ---
+cd /tmp
+curl -fsSL -o atlantis.zip \
+  "https://github.com/runatlantis/atlantis/releases/download/v$${ATLANTIS_VERSION}/atlantis_$${ARCH}.zip"
+apt-get update -y && apt-get install -y unzip
+unzip -o atlantis.zip
+install -m 0755 atlantis /usr/local/bin/atlantis
+rm -f atlantis.zip atlantis
+
+# --- dedicated service user + data dir ---
+id atlantis &>/dev/null || useradd --system --home /opt/atlantis --shell /usr/sbin/nologin atlantis
+mkdir -p /opt/atlantis/data
+chown -R atlantis:atlantis /opt/atlantis
+
+# --- systemd unit (left DISABLED; Phase 3 fills config + enables it) ---
+# ExecStart is a placeholder skeleton. Phase 3 supplies the real flags
+# (--gh/--bitbucket-*, --repo-allowlist, --atlantis-url, webhook secret, the
+# AWS assume-role config) — with secrets sourced from Secrets Manager, not here.
+cat >/etc/systemd/system/atlantis.service <<'UNIT'
+[Unit]
+Description=Atlantis (Terraform PR automation)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=atlantis
+WorkingDirectory=/opt/atlantis
+# TODO(Phase 3): real ExecStart with server flags; secrets via EnvironmentFile
+# populated from Secrets Manager ("${secret_name}") at start, NOT hardcoded.
+ExecStart=/usr/local/bin/atlantis version
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+# NOTE: intentionally NOT enabled/started. Phase 3:
+#   sudo systemctl enable --now atlantis
+echo "atlantis ${atlantis_version} installed (service left stopped — Phase 1)."

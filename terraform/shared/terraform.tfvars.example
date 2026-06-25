@@ -9,3 +9,22 @@ owner = "Dedrick" # Sherly | Valencia | Dedrick
 # openvpn_key_name      = "some-keypair"  # null = SSM-only access
 
 name_prefix = "group5-procal"
+
+# --- Atlantis ---
+# Required: the mentor-owned unboundaried role Atlantis assumes to run Terraform.
+atlantis_role_arn = "arn:aws:iam::092201262369:role/learner-atlantis-role"
+atlantis_instance_type = "t3.small"
+atlantis_version = "0.27.2"
+
+# Atlantis public hostname (Bitbucket must resolve + reach it). Defaults to:
+atlantis_hostname = "group5-procal-atlantis.devopsinstitute.id"
+
+# Atlantis ALB inbound allowlist (Bitbucket's webhook source IPs).
+# LEAVE UNSET normally: Terraform auto-fetches Atlassian's egress CIDRs from the
+# IP-ranges feed at plan time (see shared/atlantis-alb.tf), so the list stays
+# current with no maintenance.
+# Set this ONLY to OVERRIDE the feed — e.g. pin a fixed list, or if the feed is
+# unreachable from where Terraform runs (a non-empty value wins over the feed):
+# atlantis_bitbucket_ip_cidrs = [
+#   "x.x.x.x/yy",
+# ]

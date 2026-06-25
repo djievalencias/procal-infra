@@ -37,3 +37,29 @@ variable "openvpn_key_name" {
   default     = null
   description = "Optional EC2 key pair for the OpenVPN box. Null = SSM-only access."
 }
+
+variable "atlantis_role_arn" {
+  type        = string
+  description = "ARN of the unboundaried, mentor-owned learner-atlantis-role that Atlantis assumes to run Terraform (boundaried roles can't do Route 53). Set in tfvars."
+}
+
+variable "atlantis_instance_type" {
+  type        = string
+  description = "Instance type for the Atlantis server."
+}
+
+variable "atlantis_version" {
+  type        = string
+  description = "Atlantis release version installed by the bootstrap user_data."
+}
+
+variable "atlantis_hostname" {
+  type        = string
+  description = "Public hostname for the Atlantis ALB (Bitbucket must resolve + reach it)."
+}
+
+variable "atlantis_bitbucket_ip_cidrs" {
+  type        = list(string)
+  default     = []
+  description = "Bitbucket's published webhook source IP CIDRs — the ONLY sources allowed inbound on the Atlantis ALB. Fill from Atlassian's IP-ranges page. Empty = no inbound allowed (ALB built but unreachable until set)."
+}
