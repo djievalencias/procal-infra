@@ -19,15 +19,19 @@ atlantis_version = "0.27.2"
 # Atlantis public hostname (Bitbucket must resolve + reach it). Defaults to:
 atlantis_hostname = "group5-procal-atlantis.devopsinstitute.id"
 
-# Atlantis ALB inbound allowlist (Bitbucket's webhook source IPs).
-# LEAVE UNSET normally: Terraform auto-fetches Atlassian's egress CIDRs from the
-# IP-ranges feed at plan time (see shared/atlantis-alb.tf), so the list stays
-# current with no maintenance.
-# Set this ONLY to OVERRIDE the feed — e.g. pin a fixed list, or if the feed is
-# unreachable from where Terraform runs (a non-empty value wins over the feed):
-# atlantis_bitbucket_ip_cidrs = [
-#   "x.x.x.x/yy",
-# ]
+atlantis_bitbucket_ip_cidrs = [
+  "13.200.41.128/25",
+  "13.236.8.224/28",
+  "16.63.53.128/25",
+  "18.136.214.96/28",
+  "18.184.99.224/28",
+  "18.234.32.224/28",
+  "18.246.31.224/28",
+  "43.202.69.0/25",
+  "52.215.192.224/28",
+  "104.192.136.0/21",
+  "185.166.140.0/22"
+]
 
 atlantis_bitbucket_user = "Atlantis"
 atlantis_repo_allowlist = "bitbucket.org/academytools/procal-infra-5"

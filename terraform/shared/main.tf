@@ -8,12 +8,10 @@
 # Tags come from providers.tf default_tags (Project/Challenge/Group/Terraform/
 # Owner/Environment) + the network module's own tagging — no local.tags needed.
 module "network" {
-  source           = "../modules/network"
-  vpc_cidr         = var.vpc_cidr
-  staging_vpn_cidr = var.staging_vpn_cidr
-  # Self-updating from Atlassian's IP feed (local.atlantis_alb_cidrs in
-  # atlantis.tf); the var is an optional override.
-  atlantis_bitbucket_ip_cidrs = local.atlantis_alb_cidrs
+  source                      = "../modules/network"
+  vpc_cidr                    = var.vpc_cidr
+  staging_vpn_cidr            = var.staging_vpn_cidr
+  atlantis_bitbucket_ip_cidrs = var.atlantis_bitbucket_ip_cidrs
 }
 
 # Hosted zones + ACM cert: referenced, not created.

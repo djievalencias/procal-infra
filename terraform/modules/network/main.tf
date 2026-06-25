@@ -463,5 +463,5 @@ resource "aws_vpc_security_group_egress_rule" "atlantis" {
   security_group_id = aws_security_group.atlantis.id
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
-  description       = "All egress (Bitbucket API, AWS APIs incl. Route53, ACME/Let's Encrypt)."
+  description       = "All egress (Bitbucket API, AWS APIs incl. Route53, ACME and Lets Encrypt)."
 }

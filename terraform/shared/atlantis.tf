@@ -3,19 +3,6 @@ locals {
   secret_name = "${var.name_prefix}-atlantis-sm"
 }
 
-data "http" "atlassian_ip_ranges" {
-  url = "https://ip-ranges.atlassian.com/"
-}
-
-locals {
-  _atlassian_egress_cidrs = [
-    for item in jsondecode(data.http.atlassian_ip_ranges.response_body).items :
-    item.cidr
-    if contains(item.direction, "egress") && can(cidrhost(item.cidr, 0)) && !strcontains(item.cidr, ":")
-  ]
-  atlantis_alb_cidrs = length(var.atlantis_bitbucket_ip_cidrs) > 0 ? var.atlantis_bitbucket_ip_cidrs : local._atlassian_egress_cidrs
-}
-
 resource "aws_iam_policy" "atlantis_assume" {
   name        = "${var.name_prefix}-atlantis-assume-policy"
   description = "Allow the Atlantis instance role to assume the unboundaried learner-atlantis-role."
