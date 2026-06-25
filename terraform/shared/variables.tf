@@ -38,9 +38,9 @@ variable "openvpn_key_name" {
   description = "Optional EC2 key pair for the OpenVPN box. Null = SSM-only access."
 }
 
-variable "atlantis_role_arn" {
+variable "atlantis_instance_profile_name" {
   type        = string
-  description = "ARN of the unboundaried, mentor-owned learner-atlantis-role that Atlantis assumes to run Terraform (boundaried roles can't do Route 53). Set in tfvars."
+  description = "Name of the existing (mentor-owned) instance profile for learner-atlantis-role, attached directly to the Atlantis EC2. Set in tfvars."
 }
 
 variable "atlantis_instance_type" {

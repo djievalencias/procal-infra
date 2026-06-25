@@ -67,9 +67,12 @@ export ATLANTIS_BITBUCKET_WEBHOOK_SECRET="$(echo "$SECRET_JSON" | jq -r .bitbuck
 exec /usr/local/bin/atlantis server \
   --atlantis-url="https://${atlantis_hostname}" \
   --bitbucket-user="${bitbucket_user}" \
+  --bitbucket-token="$ATLANTIS_BITBUCKET_TOKEN" \
+  --bitbucket-webhook-secret="$ATLANTIS_BITBUCKET_WEBHOOK_SECRET" \
   --repo-allowlist="${repo_allowlist}" \
   --data-dir=/opt/atlantis/data \
   --port=443 \
+  --default-tf-version=v1.15.6 \
   --ssl-cert-file=/etc/letsencrypt/live/${atlantis_hostname}/fullchain.pem \
   --ssl-key-file=/etc/letsencrypt/live/${atlantis_hostname}/privkey.pem \
   --write-git-creds
