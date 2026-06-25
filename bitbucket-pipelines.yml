@@ -177,7 +177,7 @@ pipelines:
     # branch you choose. plan-* is read-only; triggering an apply-* IS the approval
     # (custom pipelines are already manual). Mind the dependency order: if shared
     # changed, run apply-shared before apply-staging / apply-prod.
-    plan-shared:
+    shared:
       - step:
           name: plan-shared
           oidc: true
@@ -188,10 +188,10 @@ pipelines:
             - export AWS_REGION=ap-southeast-3
             - terraform -chdir=terraform/shared init -input=false
             - terraform -chdir=terraform/shared plan -input=false -no-color
-    apply-shared:
       - step:
           name: apply-shared
           oidc: true
+          trigger: manual
           script:
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
             - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
@@ -199,7 +199,7 @@ pipelines:
             - export AWS_REGION=ap-southeast-3
             - terraform -chdir=terraform/shared init -input=false
             - terraform -chdir=terraform/shared apply -input=false -no-color -auto-approve
-    plan-staging:
+    staging:
       - step:
           name: plan-staging
           oidc: true
@@ -210,10 +210,10 @@ pipelines:
             - export AWS_REGION=ap-southeast-3
             - terraform -chdir=terraform/envs/staging init -input=false
             - terraform -chdir=terraform/envs/staging plan -input=false -no-color
-    apply-staging:
       - step:
           name: apply-staging
           oidc: true
+          trigger: manual
           script:
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
             - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
@@ -221,7 +221,7 @@ pipelines:
             - export AWS_REGION=ap-southeast-3
             - terraform -chdir=terraform/envs/staging init -input=false
             - terraform -chdir=terraform/envs/staging apply -input=false -no-color -auto-approve
-    plan-prod:
+    prod:
       - step:
           name: plan-prod
           oidc: true
@@ -232,10 +232,10 @@ pipelines:
             - export AWS_REGION=ap-southeast-3
             - terraform -chdir=terraform/envs/prod init -input=false
             - terraform -chdir=terraform/envs/prod plan -input=false -no-color
-    apply-prod:
       - step:
           name: apply-prod
           oidc: true
+          trigger: manual
           script:
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
             - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
