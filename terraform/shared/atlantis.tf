@@ -92,6 +92,7 @@ module "atlantis_ec2" {
     bitbucket_user    = var.atlantis_bitbucket_user
     repo_allowlist    = var.atlantis_repo_allowlist
   })
+  depends_on = [module.network]
 }
 
 resource "aws_route53_record" "atlantis" {

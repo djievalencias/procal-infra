@@ -4,11 +4,28 @@ set -euo pipefail
 ATLANTIS_VERSION="${atlantis_version}"
 ARCH="linux_amd64"
 
-# --- install the binary ---
+# --- wait for outbound internet ---
+echo "waiting for outbound internet..."
+for i in $(seq 1 30); do
+  if curl -fsS -m 5 https://github.com >/dev/null 2>&1; then echo "network up"; break; fi
+  echo "  not reachable yet ($i/30); sleeping 10s"; sleep 10
+done
+
+# retry wrapper: run a command up to 10 times with backoff (network blips).
+retry() {
+  for i in $(seq 1 10); do
+    "$@" && return 0
+    echo "  retry $i/10 failed: $*; sleeping 15s"; sleep 15
+  done
+  echo "command failed after retries: $*" >&2; return 1
+}
+
+# --- install the binary (retried) ---
 cd /tmp
-curl -fsSL -o atlantis.zip \
+retry curl -fsSL -o atlantis.zip \
   "https://github.com/runatlantis/atlantis/releases/download/v$${ATLANTIS_VERSION}/atlantis_$${ARCH}.zip"
-apt-get update -y && apt-get install -y unzip
+retry apt-get update -y
+apt-get install -y unzip
 unzip -o atlantis.zip
 install -m 0755 atlantis /usr/local/bin/atlantis
 rm -f atlantis.zip atlantis
@@ -21,7 +38,7 @@ chown -R atlantis:atlantis /opt/atlantis
 
 
 # jq + awscli (launcher), certbot + route53 DNS plugin (TLS via DNS-01).
-apt-get install -y jq awscli certbot python3-certbot-dns-route53
+retry apt-get install -y jq awscli certbot python3-certbot-dns-route53
 
 
 # --- TLS cert via Let's Encrypt, DNS-01 over Route53 (no inbound :80) ---
