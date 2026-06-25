@@ -17,12 +17,13 @@ module "atlantis_ec2" {
   instance_profile_name       = var.atlantis_instance_profile_name
   associate_public_ip_address = true
   user_data = templatefile("${path.module}/templates/atlantis-bootstrap.sh.tftpl", {
-    atlantis_version  = var.atlantis_version
-    atlantis_hostname = var.atlantis_hostname
-    secret_name       = local.secret_name
-    secret_region     = data.aws_region.current.name
-    bitbucket_user    = var.atlantis_bitbucket_user
-    repo_allowlist    = var.atlantis_repo_allowlist
+    atlantis_version   = var.atlantis_version
+    atlantis_hostname  = var.atlantis_hostname
+    secret_name        = local.secret_name
+    secret_region      = data.aws_region.current.name
+    bitbucket_user     = var.atlantis_bitbucket_user
+    bitbucket_api_user = var.atlantis_bitbucket_api_user
+    repo_allowlist     = var.atlantis_repo_allowlist
   })
   depends_on = [module.network]
 }

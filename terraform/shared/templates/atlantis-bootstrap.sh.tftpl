@@ -42,16 +42,41 @@ retry apt-get install -y jq awscli certbot python3-certbot-dns-route53
 
 
 # --- TLS cert via Let's Encrypt, DNS-01 over Route53 (no inbound :80) ---
+# Deploy-hook: Let's Encrypt writes the key root-only (0600), but Atlantis runs
+# as the non-root 'atlantis' user and must READ it to serve TLS — otherwise the
+# handshake fails ("tlsv1 alert internal error"). This hook grants the atlantis
+# group read access + reloads Atlantis. It runs on initial issuance AND on every
+# renewal (certbot invokes /etc/letsencrypt/renewal-hooks/deploy/*), so the perms
+# don't break in ~60 days when the cert is renewed.
+mkdir -p /etc/letsencrypt/renewal-hooks/deploy
+cat >/etc/letsencrypt/renewal-hooks/deploy/atlantis-perms.sh <<'HOOK'
+#!/bin/bash
+set -euo pipefail
+chgrp -R atlantis /etc/letsencrypt/live /etc/letsencrypt/archive
+chmod -R g+rX /etc/letsencrypt/live /etc/letsencrypt/archive
+systemctl try-reload-or-restart atlantis.service || true
+HOOK
+chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/atlantis-perms.sh
+
 certbot certonly --non-interactive --agree-tos \
   --register-unsafely-without-email \
   --dns-route53 \
   -d "${atlantis_hostname}" || echo "certbot: initial issuance deferred (timer will retry)."
-  
-mkdir -p /etc/systemd/system/certbot.service.d
-cat >/etc/systemd/system/certbot.service.d/atlantis-reload.conf <<'RENEW'
-[Service]
-ExecStartPost=/bin/systemctl try-reload-or-restart atlantis.service
-RENEW
+
+# Apply the perms now (the deploy hook runs on issuance, but be explicit in case
+# the cert already existed and certbot reported "no renewal needed").
+if [ -d /etc/letsencrypt/live ]; then
+  chgrp -R atlantis /etc/letsencrypt/live /etc/letsencrypt/archive || true
+  chmod -R g+rX /etc/letsencrypt/live /etc/letsencrypt/archive || true
+fi
+
+cat >/opt/atlantis/repos.yaml <<'REPOS'
+repos:
+  - id: /.*/
+    apply_requirements: [approved, mergeable]
+REPOS
+chown atlantis:atlantis /opt/atlantis/repos.yaml
+chmod 0644 /opt/atlantis/repos.yaml
 
 
 # --- launcher: resolves the secret REFERENCE -> values in memory, then execs ---
@@ -67,9 +92,11 @@ export ATLANTIS_BITBUCKET_WEBHOOK_SECRET="$(echo "$SECRET_JSON" | jq -r .bitbuck
 exec /usr/local/bin/atlantis server \
   --atlantis-url="https://${atlantis_hostname}" \
   --bitbucket-user="${bitbucket_user}" \
+  --bitbucket-api-user="${bitbucket_api_user}" \
   --bitbucket-token="$ATLANTIS_BITBUCKET_TOKEN" \
   --bitbucket-webhook-secret="$ATLANTIS_BITBUCKET_WEBHOOK_SECRET" \
   --repo-allowlist="${repo_allowlist}" \
+  --repo-config=/opt/atlantis/repos.yaml \
   --data-dir=/opt/atlantis/data \
   --port=443 \
   --default-tf-version=v1.15.6 \
@@ -79,7 +106,7 @@ exec /usr/local/bin/atlantis server \
 LAUNCH
 chmod 0755 /usr/local/bin/atlantis-start.sh
 
-
+ 
 # --- systemd unit (left STOPPED in Phase 1) ---
 cat >/etc/systemd/system/atlantis.service <<'UNIT'
 [Unit]

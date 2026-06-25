@@ -66,7 +66,12 @@ variable "atlantis_bitbucket_ip_cidrs" {
 
 variable "atlantis_bitbucket_user" {
   type        = string
-  description = "Bitbucket username Atlantis authenticates as (atlantis server --bitbucket-user). Set for Phase 3 activation."
+  description = "Bitbucket username Atlantis authenticates as (atlantis server --bitbucket-user)"
+}
+
+variable "atlantis_bitbucket_api_user" {
+  type        = string
+  description = "Bitbucket API username Atlantis authenticates as (atlantis server --bitbucket-api-user)"
 }
 
 variable "atlantis_repo_allowlist" {
