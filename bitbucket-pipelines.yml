@@ -251,3 +251,21 @@ pipelines:
             - cd terraform/shared
             - terraform init -input=false
             - terraform plan -input=false
+    # Real-AWS integration tests — CREATE + DESTROY real resources, so manual only
+    # (not per-PR: the test gate is offline/mocked, and these would collide across
+    # concurrent PRs on the fixed inttest names). Run on demand via the UI.
+    integration-tests:
+      - step:
+          name: integration tests (s3, sns-sqs, instance-iam — real apply/destroy)
+          oidc: true
+          script:
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+            - export AWS_REGION=ap-southeast-3
+            - |
+              for m in s3 sns-sqs instance-iam; do
+                echo "== integration test for module $m =="
+                terraform -chdir="terraform/modules/$m" init -input=false || exit 1
+                terraform -chdir="terraform/modules/$m" test -test-directory=tests/integration || exit 1
+              done
