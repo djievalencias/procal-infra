@@ -28,12 +28,14 @@ pipelines:
                 - mkdir -p "$TF_PLUGIN_CACHE_DIR"
                 - terraform fmt -recursive -check terraform/ || (echo "run terraform fmt -recursive to fix" && exit 1)
                 - |
+                  set -e
                   for d in terraform/modules/network terraform/shared terraform/envs/staging terraform/envs/prod terraform/bootstrap; do
                     echo "== validate $d =="
                     terraform -chdir="$d" init -backend=false -input=false
                     terraform -chdir="$d" validate
                   done
                 - |
+                  set -e
                   for d in terraform/modules/network terraform/shared terraform/modules/data terraform/modules/ci-oidc terraform/modules/boots terraform/modules/s3 terraform/modules/service-asg terraform/modules/secrets terraform/modules/sns-sqs terraform/bootstrap; do
                     echo "== test $d =="
                     terraform -chdir="$d" init -backend=false -input=false
@@ -77,6 +79,7 @@ pipelines:
             # Plan each config, and also export a machine-readable plan JSON that
             # the downstream Infracost step consumes (so it needs no AWS creds).
             - |
+              set -e
               for d in terraform/shared terraform/envs/staging terraform/envs/prod; do
                 echo "== plan $d =="
                 name=$(basename "$d")
@@ -126,6 +129,7 @@ pipelines:
             - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
             - export AWS_REGION=ap-southeast-3
             - |
+              set -e
               for d in terraform/shared terraform/envs/staging terraform/envs/prod; do
                 echo "== plan $d =="
                 terraform -chdir="$d" init -input=false
