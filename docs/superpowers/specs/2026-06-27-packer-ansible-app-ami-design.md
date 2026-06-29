@@ -41,6 +41,10 @@ config are **never baked**.
    (Staging is a single EC2 — its equivalent is an instance replace.)
 5. **Per-env config injected at boot** (SSM / user_data / Secrets Manager /
    tfvars), never baked.
+6. **Monorepo + Alloy:** Terraform, Packer, and Ansible live in one repo
+   (`procal-infra`) with path-scoped CI (`build-app-ami` on `packer/`+`ansible/`;
+   Atlantis plans on `*.tf`). Observability uses **Grafana Alloy** → Loki/Mimir on
+   the shared grafana host (Spec 2), **not** CloudWatch.
 
 ## Procal app landscape
 
@@ -77,8 +81,8 @@ packer/
 ansible/
   ansible.cfg
   requirements.yml       # optional (e.g. amazon.aws)
-  playbooks/app.yml      # roles: base, agents, app-runtime, app-launcher
-  roles/{base,agents,app-runtime,app-launcher}/
+  playbooks/app.yml      # roles: base, alloy, app-runtime, app-launcher
+  roles/{base,alloy,app-runtime,app-launcher}/
 ```
 
 No `inventory/` — Packer's `ansible` provisioner generates a one-host inventory
@@ -89,7 +93,7 @@ against the throwaway build instance.
 | Role | `tasks/` | `templates/` | `defaults/` |
 |---|---|---|---|
 | `base` (OS-aware) | apt update/upgrade, common pkgs, hardening, timezone | — | package list |
-| `agents` | install + enable CloudWatch agent | `cloudwatch-agent.json.j2` | log group names |
+| `alloy` | install Grafana Alloy; ship journald→Loki + host/app metrics→Mimir | `config.alloy.j2` | (endpoints injected, not baked) |
 | `app-runtime` | runtime deps (likely minimal — see Open Q1) | — | runtime ver |
 | `app-launcher` | drop unit + fetch script, daemon-reload, enable (don't start) | `app.service.j2`, `fetch-app.sh.j2` | artifacts bucket |
 
@@ -126,6 +130,7 @@ the unit. Same AMI serves maps & dora, staging & prod.
 | env name, log level | `user_data` → `/etc/app/env` |
 | app version | SSM `/group5-procal/<env>/<app>/version` |
 | RDS endpoint + creds | Secrets Manager (dora) |
+| Loki/Mimir endpoints (Alloy) | `user_data` → `/etc/alloy/endpoints.env` (backend = Spec 2) |
 | SNS/SQS ARNs, bucket | Terraform → user_data / SSM |
 | instance size, ASG min/max | per-env `*.auto.tfvars` |
 | ALB / target group / cert | per-env Terraform edge |
@@ -162,6 +167,10 @@ the `var.ami_id` override works, and the SSM version param/IAM wire up.
    the (not-yet-created) maps/dora repos so the contract matches.
 4. **boots Lambda IAM** — replace the vestigial `iam_boots` instance profile with a
    proper Lambda execution role (tracked separately, not Spec 1).
+5. **Loki/Mimir endpoints** — the Alloy targets depend on **Spec 2** (the grafana
+   host running Loki/Mimir). Injected via `user_data`, defaulted to a
+   `*.private.devopsinstitute.id` convention; Alloy retries harmlessly until the
+   backend exists. Confirm the real URLs/ports when Spec 2 lands.
 
 ## Out of scope / decomposition
 

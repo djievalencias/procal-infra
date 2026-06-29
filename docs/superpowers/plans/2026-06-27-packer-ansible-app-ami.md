@@ -30,8 +30,8 @@ ansible/
   .ansible-lint                            # CREATE — lint profile
   playbooks/app.yml                        # CREATE — roles: base, agents, app-runtime, app-launcher
   roles/base/{tasks,defaults}/main.yml     # CREATE
-  roles/agents/{tasks,defaults}/main.yml   # CREATE
-  roles/agents/templates/cloudwatch-agent.json.j2   # CREATE
+  roles/alloy/{tasks,defaults,handlers}/main.yml    # CREATE
+  roles/alloy/templates/config.alloy.j2             # CREATE
   roles/app-runtime/{tasks,defaults}/main.yml       # CREATE
   roles/app-launcher/tasks/main.yml        # CREATE
   roles/app-launcher/defaults/main.yml     # CREATE
@@ -165,7 +165,7 @@ skip_list:
   become: true
   roles:
     - base
-    - agents
+    - alloy
     - app-runtime
     - app-launcher
 ```
@@ -232,82 +232,129 @@ git commit -m "feat(ansible): scaffold + base role for the app-platform image"
 
 ---
 
-### Task 3: `agents` role (CloudWatch agent)
+### Task 3: `alloy` role (Grafana Alloy → Loki/Mimir)
+
+Ships observability to the procal **Grafana stack** (Loki for logs, Mimir for
+metrics) on the shared grafana host — **not** CloudWatch. The grafana backend is
+provisioned in **Spec 2**; until then Alloy installs fine and just retries its
+remote-writes harmlessly.
 
 **Files:**
-- Create: `ansible/roles/agents/tasks/main.yml`, `ansible/roles/agents/defaults/main.yml`, `ansible/roles/agents/handlers/main.yml`, `ansible/roles/agents/templates/cloudwatch-agent.json.j2`
+- Create: `ansible/roles/alloy/tasks/main.yml`, `ansible/roles/alloy/defaults/main.yml`, `ansible/roles/alloy/handlers/main.yml`, `ansible/roles/alloy/templates/config.alloy.j2`
 
 **Interfaces:**
-- Consumes: `base` (curl, awscli present).
-- Produces: a running `amazon-cloudwatch-agent` configured to ship `/var/log/syslog` + the app journal.
+- Consumes: `base` (curl, ca-certificates present).
+- Produces: an enabled `alloy` service. `ENV`, `APP`, `LOKI_URL`, `MIMIR_URL` come
+  from `/etc/alloy/endpoints.env` (written by Terraform `user_data`, Task 8) — NOT
+  baked. Ships journald (incl. `app.service`) → Loki and host metrics → Mimir.
 
-- [ ] **Step 1: Create `ansible/roles/agents/defaults/main.yml`**
+- [ ] **Step 1: Create `ansible/roles/alloy/defaults/main.yml`**
 ```yaml
 ---
-cw_agent_deb_url: "https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb"
-cw_log_group: "/group5-procal/app"
+alloy_apt_key_url: "https://apt.grafana.com/gpg.key"
+alloy_apt_repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main"
 ```
 
-- [ ] **Step 2: Create `ansible/roles/agents/templates/cloudwatch-agent.json.j2`**
-```json
-{
-  "agent": { "run_as_user": "cwagent" },
-  "logs": {
-    "logs_collected": {
-      "files": {
-        "collect_list": [
-          { "file_path": "/var/log/syslog", "log_group_name": "{{ cw_log_group }}/syslog", "log_stream_name": "{instance_id}" }
-        ]
-      }
-    }
-  }
+- [ ] **Step 2: Create `ansible/roles/alloy/handlers/main.yml`**
+```yaml
+---
+- name: restart alloy
+  ansible.builtin.systemd:
+    name: alloy
+    state: restarted
+    daemon_reload: true
+```
+
+- [ ] **Step 3: Create `ansible/roles/alloy/templates/config.alloy.j2`** (Alloy reads endpoints from env via `sys.env`)
+```alloy
+loki.source.journal "app" {
+  forward_to = [loki.write.default.receiver]
+  labels     = { job = "app", env = sys.env("ENV"), app = sys.env("APP") }
+}
+
+loki.write "default" {
+  endpoint { url = sys.env("LOKI_URL") }
+}
+
+prometheus.exporter.unix "host" { }
+
+prometheus.scrape "host" {
+  targets    = prometheus.exporter.unix.host.targets
+  forward_to = [prometheus.remote_write.default.receiver]
+}
+
+prometheus.remote_write "default" {
+  endpoint { url = sys.env("MIMIR_URL") }
 }
 ```
 
-- [ ] **Step 3: Create `ansible/roles/agents/handlers/main.yml`**
+- [ ] **Step 4: Create `ansible/roles/alloy/tasks/main.yml`**
 ```yaml
 ---
-- name: restart cloudwatch agent
-  ansible.builtin.command: >
-    /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl
-    -a fetch-config -m ec2 -s -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
-  changed_when: true
-```
+- name: Ensure apt keyrings dir
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
 
-- [ ] **Step 4: Create `ansible/roles/agents/tasks/main.yml`**
-```yaml
----
-- name: Download the CloudWatch agent package
+- name: Add the Grafana apt signing key
   ansible.builtin.get_url:
-    url: "{{ cw_agent_deb_url }}"
-    dest: /tmp/amazon-cloudwatch-agent.deb
+    url: "{{ alloy_apt_key_url }}"
+    dest: /etc/apt/keyrings/grafana.asc
     mode: "0644"
 
-- name: Install the CloudWatch agent
-  ansible.builtin.apt:
-    deb: /tmp/amazon-cloudwatch-agent.deb
+- name: Add the Grafana apt repository
+  ansible.builtin.apt_repository:
+    repo: "{{ alloy_apt_repo }}"
+    filename: grafana
     state: present
 
-- name: Write the CloudWatch agent config
-  ansible.builtin.template:
-    src: cloudwatch-agent.json.j2
-    dest: /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+- name: Install Grafana Alloy
+  ansible.builtin.apt:
+    name: alloy
+    update_cache: true
+    state: present
+
+- name: Ensure the alloy systemd drop-in dir
+  ansible.builtin.file:
+    path: /etc/systemd/system/alloy.service.d
+    state: directory
+    mode: "0755"
+
+- name: Drop-in — load endpoints from /etc/alloy/endpoints.env
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/alloy.service.d/endpoints.conf
+    content: |
+      [Service]
+      EnvironmentFile=/etc/alloy/endpoints.env
     mode: "0644"
-  notify: restart cloudwatch agent
+  notify: restart alloy
+
+- name: Install the Alloy config
+  ansible.builtin.template:
+    src: config.alloy.j2
+    dest: /etc/alloy/config.alloy
+    mode: "0644"
+  notify: restart alloy
+
+- name: Enable Alloy (started at boot once endpoints.env exists)
+  ansible.builtin.systemd:
+    name: alloy
+    enabled: true
 ```
 
 - [ ] **Step 5: Lint + syntax-check**
 
 Run:
 ```bash
-cd ansible && ansible-lint roles/agents 2>&1 | tail -15 && ansible-playbook --syntax-check playbooks/app.yml
+cd ansible && ansible-lint roles/alloy 2>&1 | tail -15 && ansible-playbook --syntax-check playbooks/app.yml
 ```
 Expected: no syntax errors; remaining lint warnings only for not-yet-created roles.
 
 - [ ] **Step 6: Commit**
 ```bash
-git add ansible/roles/agents/
-git commit -m "feat(ansible): agents role — CloudWatch agent install + config"
+git add ansible/roles/alloy/
+git commit -m "feat(ansible): alloy role — Grafana Alloy shipping to Loki/Mimir"
 ```
 
 ---
@@ -698,7 +745,7 @@ git commit -m "feat(tf): app instance IAM — scoped S3 artifact + SSM version r
 
 **Interfaces:**
 - Consumes: `modules/instance`/`service-asg` `user_data` input; `module.secrets` secret ARNs (dora); `local.env`.
-- Produces: an SSM param `/group5-procal/<env>/<app>/version` (initial `"none"`, lifecycle-ignored so the app pipeline owns it) and `user_data` that writes `/etc/app/env` with `APP`, `ENV`, `ARTIFACTS_BUCKET`, `AWS_REGION`, and (dora only) `DB_SECRET_ARN`.
+- Produces: an SSM param `/group5-procal/<env>/<app>/version` (initial `"none"`, lifecycle-ignored so the app pipeline owns it); `user_data` that writes `/etc/app/env` (`APP`, `ENV`, `ARTIFACTS_BUCKET`, `AWS_REGION`, dora-only `DB_SECRET_ARN`) **and** `/etc/alloy/endpoints.env` (`ENV`, `APP`, `LOKI_URL`, `MIMIR_URL`) for the Alloy role.
 
 - [ ] **Step 1: Create the SSM version params**
 ```hcl
@@ -711,40 +758,50 @@ resource "aws_ssm_parameter" "app_version" {
 }
 ```
 
-- [ ] **Step 2: Add a `user_data` local and pass it to the modules**
+- [ ] **Step 2: Declare observability endpoint vars** (in the env `variables.tf`; refined per env once **Spec 2** provisions Loki/Mimir on the grafana host — Alloy retries harmlessly until then)
+```hcl
+variable "loki_url" {
+  type        = string
+  default     = "http://group5-procal-grafana.private.devopsinstitute.id:3100/loki/api/v1/push"
+  description = "Loki push URL on the shared grafana host (provisioned in Spec 2)."
+}
+
+variable "mimir_url" {
+  type        = string
+  default     = "http://group5-procal-grafana.private.devopsinstitute.id:9009/api/v1/push"
+  description = "Mimir remote-write URL on the shared grafana host (Spec 2)."
+}
+```
+
+- [ ] **Step 3: Add the `user_data` local and pass it to the modules** (writes `/etc/app/env` for the launcher AND `/etc/alloy/endpoints.env` for Alloy — both injected, nothing baked)
 ```hcl
 locals {
   app_user_data = {
-    maps = <<-EOT
+    for app in local.app_names : app => <<-EOT
       #!/bin/bash
-      install -d /etc/app
+      install -d /etc/app /etc/alloy
       cat >/etc/app/env <<'ENVV'
-      APP=maps
+      APP=${app}
       ENV=${local.env}
       ARTIFACTS_BUCKET=group5-procal-artifacts
       AWS_REGION=ap-southeast-3
+      ${app == "dora" ? "DB_SECRET_ARN=${module.secrets.secret_arns["dora"]}" : ""}
       ENVV
-      systemctl start app.service
-    EOT
-    dora = <<-EOT
-      #!/bin/bash
-      install -d /etc/app
-      cat >/etc/app/env <<'ENVV'
-      APP=dora
+      cat >/etc/alloy/endpoints.env <<'ALLOYV'
       ENV=${local.env}
-      ARTIFACTS_BUCKET=group5-procal-artifacts
-      AWS_REGION=ap-southeast-3
-      DB_SECRET_ARN=${module.secrets.secret_arns["dora"]}
-      ENVV
+      APP=${app}
+      LOKI_URL=${var.loki_url}
+      MIMIR_URL=${var.mimir_url}
+      ALLOYV
+      systemctl restart alloy || true
       systemctl start app.service
     EOT
   }
 }
 ```
-Then set `user_data = local.app_user_data["maps"]` on `module.maps_ec2`/`module.maps_asg` and `["dora"]` on the dora modules. Also set `use_baked_ami = true` on these modules **once Task 5's AMI exists** (leave `false` until then so plans don't fail).
-(Confirm `module.secrets` exposes `secret_arns` — if it exposes a different output name, use that; check `terraform/modules/secrets/outputs.tf`.)
+Set `user_data = local.app_user_data["maps"]` on the maps modules, `["dora"]` on the dora modules. Set `use_baked_ami = true` once Task 5's AMI exists (leave `false` until then so plans don't fail). (Confirm `module.secrets` exposes `secret_arns` — adjust if the output name differs.)
 
-- [ ] **Step 3: Validate + plan-check (no apply)**
+- [ ] **Step 4: Validate + plan-check (no apply)**
 
 Run:
 ```bash
@@ -752,10 +809,10 @@ terraform -chdir=terraform/envs/staging validate && terraform fmt -recursive ter
 ```
 Expected: valid. (A real `plan` needs re-provisioned shared state + creds — defer to re-provisioning; do NOT apply here.)
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 5: Commit**
 ```bash
 git add terraform/envs/staging/ terraform/envs/prod/
-git commit -m "feat(tf): SSM version params + user_data env injection for maps/dora"
+git commit -m "feat(tf): SSM version params + user_data env injection + alloy endpoints"
 ```
 
 ---
@@ -850,9 +907,9 @@ git commit -m "docs: app-artifact contract + CLAUDE.md charter update for baked 
 
 ## Self-Review
 
-**Spec coverage:** one image promoted (Task 6 `app_ami_id`/`use_baked_ami`, same AMI both envs) ✓; maps+dora share one AMI (one `app.pkr.hcl`, app chosen via user_data) ✓; boots excluded (Global Constraints + Task 10 contract) ✓; immutable redeploy via instance refresh (Task 10 contract + Task 8 SSM param) ✓; CaC roles (Tasks 2–4) ✓; S3+SSM contract (Tasks 7,8,10) ✓; env-resolution chain — ENV in user_data → SSM version → S3 pull → secret fetch (Tasks 4,8) ✓; build-IAM risk (Task 1) ✓; PR gates + build pipeline (Task 9) ✓; per-env config injection (Task 8) ✓.
+**Spec coverage:** one image promoted (Task 6 `app_ami_id`/`use_baked_ami`, same AMI both envs) ✓; maps+dora share one AMI (one `app.pkr.hcl`, app chosen via user_data) ✓; boots excluded (Global Constraints + Task 10 contract) ✓; immutable redeploy via instance refresh (Task 10 contract + Task 8 SSM param) ✓; CaC roles base/**alloy**/app-runtime/app-launcher (Tasks 2–4) ✓; observability via **Grafana Alloy → Loki/Mimir** not CloudWatch (Task 3, endpoints injected Task 8) ✓; S3+SSM contract (Tasks 7,8,10) ✓; env-resolution chain — ENV in user_data → SSM version → S3 pull → secret fetch (Tasks 4,8) ✓; build-IAM risk (Task 1) ✓; PR gates + build pipeline (Task 9) ✓; per-env config injection (Task 8) ✓; **monorepo** (terraform/ + packer/ + ansible/ in one repo, path-scoped CI) ✓.
 
-**Open items deferred (documented, not gaps):** real `plan`/`apply` + full E2E need shared/staging re-provisioned (Task 8/10 note); `iam_boots` Lambda-role fix is a separate spec; AMI cleanup job is later work.
+**Open items deferred (documented, not gaps):** real `plan`/`apply` + full E2E need shared/staging re-provisioned (Task 8/10 note); the **Loki/Mimir endpoints depend on Spec 2** (grafana host) — Alloy retries harmlessly until then; `iam_boots` Lambda-role fix is a separate spec; AMI cleanup job is later work.
 
 **Placeholder scan:** no TBD/TODO; every code step has complete content; "same as" references are replaced by generic `for_each`/`local.app_names` patterns, not "see Task N".
 
