@@ -1,156 +1,183 @@
-# Spec 1 — Packer + Ansible foundation + maps/dora golden AMI
+# Spec 1 — Packer + Ansible foundation + maps/dora golden AMI (binary-from-S3, immutable)
 
-- **Date:** 2026-06-27
-- **Status:** Draft — design approved in brainstorming; pending spec review.
+- **Date:** 2026-06-27 (rev 2 — incorporates app-delivery + redeploy decisions)
+- **Status:** Draft — design approved in brainstorming; pending final spec review.
 - **Owner:** Dedrick (network/shared/CI)
-- **Related:** this is the first of three planned specs (see _Decomposition_).
+- **Related:** first of three planned specs (see _Out of scope / decomposition_).
 
 ## ⚠️ Charter reversal (read first)
 
 `CLAUDE.md` declares v2 **"Terraform-only — No Ansible, no Packer, no baked
-AMIs — instances boot a stock AMI + cloud-init `user_data`."** This spec
-**deliberately reverses that** for the app instances: it adopts Packer-baked
-golden AMIs, provisioned by Ansible. This is an explicit, recorded decision and
-needs team/mentor sign-off before implementation, since it changes a core v2
-invariant. (If accepted, `CLAUDE.md` must be updated accordingly.)
+AMIs."** This spec **deliberately reverses that** for the maps/dora app
+instances (Packer-baked golden AMI provisioned by Ansible). Explicit, recorded
+decision; needs team/mentor sign-off, and `CLAUDE.md` must be updated if accepted.
 
 ## Goal
 
-Replace boot-time bash provisioning for the **maps/dora** app instances with
-immutable, Packer-baked Ubuntu **"platform" AMIs** provisioned by **Ansible**.
-The app itself ships as a **binary artifact in the existing
-`group5-procal-artifacts` S3 bucket** (pushed by each app's own repo/pipeline)
-and is **pulled at boot** by the instance — keeping the infra repo and the app
-repos cleanly separated.
+Replace boot-time bash for the **maps/dora** app instances with **one** immutable,
+Packer-baked Ubuntu **"app-platform" AMI** provisioned by **Ansible**. The apps
+ship as **binaries in the existing `group5-procal-artifacts` S3 bucket** (built by
+their own repos) and are **pulled at boot**.
 
-Principle: **bake the platform, pull the app.** Secrets and app code are never
-baked into the AMI.
+Principle: **bake the platform, pull the app.** Secrets, app code, and env-specific
+config are **never baked**.
 
-## Scope
+## Key decisions (from brainstorming)
 
-**In (Spec 1):**
+1. **One image, promoted — not per-environment.** The *same* `group5-procal-app`
+   AMI runs in staging **and** prod; env differences are injected at boot. (Ship
+   the exact artifact you tested — the reason for choosing Packer at all.)
+2. **maps + dora share the one app-platform AMI** (both are self-contained
+   binaries on Ubuntu), parameterized by *which* binary to fetch. Split into two
+   images only if their runtime deps genuinely diverge.
+3. **boots is OUT of scope — it's a Lambda** (`academytools/boots-learner-5`). Its
+   delivery is `lambda:UpdateFunctionCode` (already permitted by the ci-oidc boots
+   deploy role). No AMI, no Ansible. ⚠️ `iam_boots` currently has an EC2 *instance
+   profile* — **vestigial for a Lambda**; boots needs a Lambda *execution role*.
+   Track + fix separately.
+4. **Redeploy model = immutable ASG instance refresh.** A new binary version →
+   bump the version pointer (SSM param / launch template) → **ASG instance
+   refresh**; old instances drain. Rollback = previous launch-template version.
+   (Staging is a single EC2 — its equivalent is an instance replace.)
+5. **Per-env config injected at boot** (SSM / user_data / Secrets Manager /
+   tfvars), never baked.
 
-- Packer + Ansible **foundation**: project layout, an **OS-aware `base` role**,
-  an `agents` role, the build pipeline, and the **build-IAM** question.
-- The **maps/dora app platform image** (`app-runtime` + `app-launcher` roles).
-- Terraform changes to `modules/instance` + `modules/service-asg` to consume the
-  baked AMI (overridable, with a stock-Ubuntu fallback).
-- App instance IAM: `s3:GetObject` on `arn:aws:s3:::group5-procal-artifacts/<app>/*`.
+## Procal app landscape
 
-**Out (future specs):**
+| | **maps** | **dora** | **boots** |
+|---|---|---|---|
+| Repo (to build) | maps (new) | dora (new) | `academytools/boots-learner-5` |
+| Delivery | **binary → S3** | **binary → S3** | **Lambda code update** |
+| Compute | staging EC2 + prod ASG | staging EC2 + prod ASG | **Lambda** |
+| Front door | **public ALB** (`group5-procal.*` + `-api` SAN) | **internal ALB** (`intalb`) | event-driven |
+| Data deps | calls dora | **RDS (postgres)** + dora DB secret | — |
+| Trigger | public HTTP | from maps via internal ALB | SQS `boots-notifications` ← SNS `domain-events`; SMTP out |
+| Instance IAM | `iam_maps`: s3 + ssm | `iam_dora`: s3 + secret + sqs + ssm | `iam_boots` (vestigial profile) |
 
-- **Spec 2** — `sonarqube`, `grafana`, `bitbucket-runner` (off-the-shelf
-  services + stateful-state externalization: RDS for Sonar, dashboards-as-code
-  for Grafana).
-- **Spec 3** — `atlantis`, `openvpn` (per-boot secrets/TLS-cert/PKI hybrid; the
-  **AL2023 base**; the Atlantis self-rebuild loop).
+Flow: `internet → public ALB → maps → internal ALB → dora → RDS`; separately
+`domain-events SNS → boots-notifications SQS → boots Lambda → SMTP`.
 
-## Repo layout (new)
+## App repos + delivery contract (the only coupling)
+
+This repo owns the **contract**; the app repos honor it.
+
+- **maps / dora repos:** build binary → push to
+  `s3://group5-procal-artifacts/<app>/<version>/<app>` (+ a `sha256`), then update
+  the SSM version pointer for the target env.
+- **boots repo:** build → `aws lambda update-function-code` (no S3, no AMI).
+- **Version pointer:** `SSM /group5-procal/<env>/<app>/version` holds the current
+  version. Instances read it at boot, fetch that S3 key, run it. Version string is
+  an immutable identifier (git tag / semver / build number — Open Q3).
+
+## Repo layout (new in procal-infra)
 
 ```
 packer/
-  app.pkr.hcl            # amazon-ebs builder (Ubuntu base) + ansible provisioner;
-                         # tags AMI: role=app, built=<git-sha>, name=group5-procal-app
+  app.pkr.hcl            # amazon-ebs (Ubuntu) + ansible provisioner; tags role=app, built=<git-sha>
 ansible/
-  ansible.cfg            # roles path, lint settings
-  requirements.yml       # external collections (e.g. amazon.aws) — optional
-  playbooks/
-    app.yml              # hosts: all → roles [base, agents, app-runtime, app-launcher]
-  roles/
-    base/                # OS-aware: apt update/upgrade, hardening, timezone, common pkgs
-    agents/              # CloudWatch agent (+ confirm SSM agent present)
-    app-runtime/         # runtime deps for the binary (likely minimal — see Open Q1)
-    app-launcher/        # systemd app.service + fetch-app.sh (S3 pull → install → start)
+  ansible.cfg
+  requirements.yml       # optional (e.g. amazon.aws)
+  playbooks/app.yml      # roles: base, agents, app-runtime, app-launcher
+  roles/{base,agents,app-runtime,app-launcher}/
 ```
 
 No `inventory/` — Packer's `ansible` provisioner generates a one-host inventory
-against the throwaway build instance. (Inventory only matters for a push/
-control-node model, which is explicitly not used.)
+against the throwaway build instance.
 
 ## Role responsibilities
 
-| Role | `tasks/main.yml` | `templates/` | `handlers/` | `defaults/` |
-|---|---|---|---|---|
-| `base` | OS-detect (`ansible_os_family`), apt update/upgrade, common pkgs, hardening, timezone | — | — | package list |
-| `agents` | install + enable CloudWatch agent | `cloudwatch-agent.json.j2` | restart agent | log group names |
-| `app-runtime` | install binary's runtime deps (libc/certs if self-contained) | — | — | runtime ver |
-| `app-launcher` | drop unit + fetch script, `daemon-reload`, enable (don't start) | `app.service.j2`, `fetch-app.sh.j2` | reload systemd | artifacts bucket, default app |
+| Role | `tasks/` | `templates/` | `defaults/` |
+|---|---|---|---|
+| `base` (OS-aware) | apt update/upgrade, common pkgs, hardening, timezone | — | package list |
+| `agents` | install + enable CloudWatch agent | `cloudwatch-agent.json.j2` | log group names |
+| `app-runtime` | runtime deps (likely minimal — see Open Q1) | — | runtime ver |
+| `app-launcher` | drop unit + fetch script, daemon-reload, enable (don't start) | `app.service.j2`, `fetch-app.sh.j2` | artifacts bucket |
 
-`app-launcher` is the heart: `fetch-app.sh` pulls
-`s3://group5-procal-artifacts/<app>/<version>` via the instance role and runs it
-under `app.service`. `<app>`/`<version>` come from boot-time `user_data`, not the AMI.
+`fetch-app.sh` (baked): read `APP`+env from `/etc/app/env`, read **version from
+SSM**, pull `s3://…/<app>/<version>/<app>` via the instance role, install, start
+the unit. Same AMI serves maps & dora, staging & prod.
 
 ## Terraform & IAM changes
 
-1. **AMI selection** — in `modules/instance` and `modules/service-asg`, replace
-   the Canonical-Ubuntu `data "aws_ami"` with a **self-owned** lookup
-   (`owners = ["self"]`, filter `tag:role = app`, `most_recent = true`), gated by
-   an optional `var.ami_id` override so configs still plan before the first bake.
-2. **App instance role** (via `modules/instance-iam`) — add a customer-managed
-   policy granting `s3:GetObject` on `…/group5-procal-artifacts/<app>/*`. This is
-   the **read mirror** of the deploy role's existing `PutObject` in
-   `modules/ci-oidc`. Boundary-compliant + customer-managed (hard rule).
-3. **`user_data` shrinks** to a few lines: write `/etc/app/env`
-   (`APP=maps`, `VERSION=x.y.z`, env) and start the unit.
+1. **AMI selection** — `modules/instance` + `modules/service-asg`: self-owned
+   `group5-procal-app` lookup (`owners=["self"]`, `tag:role=app`, `most_recent`),
+   gated by an optional `var.ami_id` override (same id promoted staging→prod; stock
+   Ubuntu fallback so configs plan before the first bake).
+2. **App instance role** (via `modules/instance-iam`) — add customer-managed
+   policies: `s3:GetObject` on `…/group5-procal-artifacts/<app>/*` (read mirror of
+   the deploy role's `PutObject`) **and** `ssm:GetParameter` on
+   `/group5-procal/<env>/<app>/*`. Boundary-compliant + customer-managed.
+3. **`user_data` shrinks** to: write `/etc/app/env` (`APP`, env), enable the unit.
+4. **SSM Parameter** `/group5-procal/<env>/<app>/version` — created in Terraform
+   (initial value), updated by the app pipeline on each release.
 
-## Data flow (boot)
+## Data flow
 
-1. App CI (separate repo) builds the binary → pushes to
-   `s3://group5-procal-artifacts/<app>/<version>` (deploy role — already permitted).
-2. Packer (this repo) bakes the platform AMI via Ansible → registered/tagged as
-   `group5-procal-app-<sha>`.
-3. Terraform launches the instance/ASG from the baked AMI; `user_data` passes
-   `APP`/`VERSION`/env.
-4. Boot: `fetch-app.sh` reads the config, downloads the binary from S3 via the
-   instance role, installs it, `systemctl start app`.
-5. New release → re-fetch on the fleet, or (immutable-strict) bump `VERSION` in
-   Terraform → ASG **instance refresh**.
+- **Boot:** instance from baked AMI → `fetch-app.sh` reads version from SSM →
+  pulls binary from S3 via instance role → `systemctl start app`.
+- **Deploy (new version):** app pipeline pushes binary to S3 + updates the SSM
+  version param + triggers an **ASG instance refresh** → new instances pull the new
+  version, old drain. (Staging: instance replace.)
 
-## Build pipeline & IAM (the key feasibility item)
+## Per-env config injection (the "no per-env image" mechanism)
 
-- **Pilot:** run `packer build` **locally** to prove the pipeline end-to-end.
-- **Productionized:** a Bitbucket **`build-app-ami` custom pipeline** (manual, or
-  triggered on `packer/`+`ansible/` changes) via OIDC. AMIs are versioned,
-  tagged, immutable artifacts.
-- **⚠️ Build-IAM under the learner boundary** — baking needs
-  `ec2:RunInstances`, `ec2:CreateImage`, `ec2:CreateSnapshot`,
-  `ec2:CreateTags`, terminate, etc. The SSO identity / boundaried roles may not
-  allow these. **Validate this before committing** — likely build via
-  `learner-atlantis-role` or a dedicated build role. This is the #1 risk.
+| Difference | Source |
+|---|---|
+| env name, log level | `user_data` → `/etc/app/env` |
+| app version | SSM `/group5-procal/<env>/<app>/version` |
+| RDS endpoint + creds | Secrets Manager (dora) |
+| SNS/SQS ARNs, bucket | Terraform → user_data / SSM |
+| instance size, ASG min/max | per-env `*.auto.tfvars` |
+| ALB / target group / cert | per-env Terraform edge |
+
+## Build pipeline & IAM
+
+- **Pilot:** `packer build` locally, end-to-end.
+- **Productionized:** Bitbucket **`build-app-ami` custom pipeline** (manual or on
+  `packer/`+`ansible/` change) via OIDC. AMIs are versioned, tagged, immutable.
+- **Promotion:** the *same AMI id* flows staging → prod (TF var / SSM).
+- **⚠️ Build-IAM under the learner boundary** — baking needs `ec2:RunInstances`,
+  `CreateImage`, `CreateSnapshot`, `CreateTags`, terminate, etc. The SSO identity /
+  boundaried roles may not allow these. **Validate first** — likely build via
+  `learner-atlantis-role` or a dedicated build role. **#1 risk.**
 
 ## AMI lifecycle
 
-Tag + version AMIs (`built=<git-sha>`). Rollout: new AMI → ASG **instance
-refresh**; staging single instance → Terraform replace (AMI change is ForceNew).
-Old AMIs/snapshots need periodic cleanup (a scheduled deregister+delete job —
-note as later work, not Spec 1).
+Tag + version (`built=<git-sha>`). Rollout: new platform AMI → ASG instance
+refresh; staging → Terraform replace. Old AMIs/snapshots: periodic
+deregister+delete (later scheduled job, not Spec 1).
 
 ## Testing & gates
 
-- `packer fmt` + `packer validate`; `ansible-lint` + `--syntax-check`.
-- Add both to the PR pipeline alongside the existing fmt/validate/test/tflint/trivy.
-- Existing module `terraform test` still applies; add a check that the AMI data
-  source resolves (and that the `var.ami_id` override path works).
+`packer fmt`+`validate`, `ansible-lint`+`--syntax-check`, added to the PR pipeline.
+Module `terraform test` still applies; add checks that the AMI data source resolves,
+the `var.ami_id` override works, and the SSM version param/IAM wire up.
 
 ## Open questions (resolve during planning)
 
-1. **App runtime:** "binary in S3" suggests a self-contained compiled binary
-   (Go/Rust?) → `app-runtime` may be near-empty (just libc/CA certs). Confirm
-   from the maps/dora repos.
-2. **Build-IAM feasibility** (see above) — the gating risk.
-3. **Versioning:** pinned `VERSION` (reproducible — recommended) via Terraform
-   var / SSM parameter, vs `latest`.
+1. **App runtime** — "binary in S3" implies a self-contained compiled binary
+   (Go/Rust?) → `app-runtime` likely near-empty. Confirm when the app repos exist.
+2. **Build-IAM feasibility** — the gating risk (see above).
+3. **Version string scheme** — git tag / semver / build number; must be agreed with
+   the (not-yet-created) maps/dora repos so the contract matches.
+4. **boots Lambda IAM** — replace the vestigial `iam_boots` instance profile with a
+   proper Lambda execution role (tracked separately, not Spec 1).
+
+## Out of scope / decomposition
+
+- **boots** — Lambda; its own `update-function-code` deploy path, not this spec.
+- **Spec 2** — sonarqube, grafana, bitbucket-runner (off-the-shelf + stateful
+  externalization).
+- **Spec 3** — atlantis, openvpn (secrets/cert/PKI hybrid; AL2023 base).
+
+Specs 2 & 3 reuse this foundation (`base`/`agents`, build pipeline, build-IAM).
 
 ## Success criteria
 
-- `packer build` produces a tagged, self-owned `group5-procal-app-*` AMI.
-- Terraform launches maps/dora from the baked AMI; the instance pulls its binary
-  from S3 and runs it under systemd.
-- PR pipeline gates `packer/` + `ansible/` (`fmt`/`validate`/`lint`).
-- The stock-Ubuntu fallback keeps configs planning before the first bake.
-
-## Decomposition
-
-This spec is **#1 of 3**. Specs 2 (sonar/grafana/runner) and 3 (atlantis/openvpn)
-reuse this foundation (`base`/`agents`, the build pipeline, the build-IAM
-resolution) and are out of scope here.
+- `packer build` produces one tagged, self-owned `group5-procal-app` AMI.
+- The *same* AMI runs in staging and prod; the instance reads its version from SSM
+  and pulls the matching binary from S3 and runs it under systemd.
+- A version bump triggers an ASG instance refresh (immutable redeploy) with
+  rollback via the previous launch template.
+- PR pipeline gates `packer/` + `ansible/`.
+- Stock-Ubuntu fallback keeps configs planning before the first bake.
