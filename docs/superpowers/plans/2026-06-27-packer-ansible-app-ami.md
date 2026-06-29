@@ -17,6 +17,7 @@
 - **Base OS:** Ubuntu 22.04 Jammy (Canonical owner `099720109477`) — `apt`.
 - **boots is OUT of scope** (Lambda; own deploy path). This plan = maps + dora only.
 - **Charter:** this reverses the v2 "no Packer/Ansible/baked AMIs" rule — `CLAUDE.md` is updated in the final task.
+- **Bake identity (decided):** the AMI bake runs via OIDC → `learner-atlantis-role` (same role as Terraform); **no separate build role** — blast-radius trade-off accepted. The role can't be edited, so any missing Packer-default action is worked around on the Packer side.
 - **Don't `terraform apply`/`destroy` without explicit confirmation.** Packer builds and `validate`/`test`/`plan` are safe; flag any apply.
 
 ## File Structure
@@ -54,75 +55,56 @@ CLAUDE.md                                   # MODIFY — charter update
 
 ---
 
-### Task 1: Build-IAM feasibility spike (GATING — do first)
+### Task 1: Confirm `learner-atlantis-role` can bake (GATING — do first)
 
-Baking an AMI needs `ec2:RunInstances`, `CreateImage`, `CreateSnapshot`, `CreateTags`, `TerminateInstances`, etc. If neither the SSO identity nor `learner-atlantis-role` allows these under the learner boundary, the whole approach is blocked — find out before building anything.
+**Decision:** the bake runs in CI via OIDC → **`learner-atlantis-role`** (the same role Terraform/Atlantis uses) — **no separate build role.** Accepted trade-off: the bake runs with broad infra privileges (blast radius), mitigated by keeping playbooks/Packer in-repo + gated. That role is **not locally assumable and can't be edited** (mentor-owned) — so confirm it has the bake actions, and work around anything it lacks **on the Packer side**, not by editing the role.
 
-**Files:** none (investigation + a throwaway build).
+Baking needs `ec2:RunInstances`, `CreateImage`, `CreateSnapshot`, `CreateTags`, `RegisterImage`, `TerminateInstances`, `DescribeImages/Instances/Snapshots`, plus Packer's defaults `CreateKeyPair` + `CreateSecurityGroup` + `AuthorizeSecurityGroupIngress`.
+
+**Files:** none (investigation).
 
 **Interfaces:**
-- Produces: a confirmed working credential path for Packer (either the SSO profile directly, or assume-role into `learner-atlantis-role`), recorded in `docs/app-artifact-contract.md` (created in Task 10) and used by Task 5 + Task 9.
+- Produces: confirmation that `learner-atlantis-role` can bake (or the list of missing actions + the Packer-side workaround), recorded in `docs/app-artifact-contract.md` (Task 10) and relied on by Tasks 5 + 9.
 
-- [ ] **Step 1: Simulate the required actions against the SSO identity**
+- [ ] **Step 1: Simulate the bake actions against `learner-atlantis-role`**
 
 Run:
 ```bash
 export AWS_PROFILE=092201262369_AWS-Learners-Permission
-ARN=$(aws sts get-caller-identity --query Arn --output text)
-aws iam simulate-principal-policy --policy-source-arn "$ARN" \
-  --action-names ec2:RunInstances ec2:CreateImage ec2:CreateSnapshot \
-  ec2:CreateTags ec2:TerminateInstances ec2:DescribeImages \
-  --query 'EvaluationResults[].{action:EvalActionName,decision:EvalDecision}' --output table
-```
-Expected: a table of allowed/denied per action. (Note: `simulate-principal-policy` on an assumed-role ARN may itself be restricted; if it errors, skip to Step 3.)
-
-- [ ] **Step 2: If any are denied, simulate against `learner-atlantis-role`**
-
-Run:
-```bash
 aws iam simulate-principal-policy \
   --policy-source-arn arn:aws:iam::092201262369:role/learner-atlantis-role \
-  --action-names ec2:RunInstances ec2:CreateImage ec2:CreateSnapshot ec2:CreateTags ec2:TerminateInstances \
+  --action-names ec2:RunInstances ec2:CreateImage ec2:CreateSnapshot ec2:CreateTags \
+  ec2:RegisterImage ec2:TerminateInstances ec2:CreateKeyPair ec2:CreateSecurityGroup \
+  ec2:AuthorizeSecurityGroupIngress ec2:DescribeImages \
   --query 'EvaluationResults[].{action:EvalActionName,decision:EvalDecision}' --output table
 ```
-Expected: a decision per action. This is the role Packer would assume if the SSO identity is blocked.
+Expected: a decision per action. (If `simulate-principal-policy` is itself denied on the mentor role, skip — Step 4 is the ground truth.)
 
-- [ ] **Step 3: Confirm with a real minimal build (ground truth)**
+- [ ] **Step 2: Plan the Packer-side workaround for any DENIED action** (the role can't be edited):
+  - `CreateSecurityGroup`/`AuthorizeSecurityGroupIngress` denied → set `security_group_id` in `app.pkr.hcl` to a pre-created build SG.
+  - `CreateKeyPair` denied → use an existing key (`ssh_keypair_name`) or `ssh_interface = "session_manager"` (SSM — no keypair/SG/inbound 22).
+  - `RunInstances`/`CreateImage`/`CreateSnapshot` denied → **blocking** (core actions). Escalate to the mentor; record it. Without these, baking under this role is impossible.
 
-Write a throwaway `/tmp/spike.pkr.hcl`:
-```hcl
+- [ ] **Step 3: (optional) Local mechanics check under the SSO identity** — proves the Packer+Ansible template/playbook are sound, independent of the pipeline role:
+```bash
+cd /tmp && cat > spike.pkr.hcl <<'EOF'
 packer { required_plugins { amazon = { source = "github.com/hashicorp/amazon", version = "~> 1.3" } } }
 source "amazon-ebs" "spike" {
-  region = "ap-southeast-3"
-  instance_type = "t3.micro"
-  ssh_username = "ubuntu"
+  region = "ap-southeast-3"  instance_type = "t3.micro"  ssh_username = "ubuntu"
   ami_name = "group5-procal-spike-delete-me"
-  source_ami_filter {
-    filters = { name = "ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*", root-device-type = "ebs" }
-    owners = ["099720109477"]
-    most_recent = true
-  }
+  source_ami_filter { filters = { name = "ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*", root-device-type = "ebs" } owners = ["099720109477"] most_recent = true }
 }
 build { sources = ["source.amazon-ebs.spike"] provisioner "shell" { inline = ["echo ok"] } }
+EOF
+packer init spike.pkr.hcl && packer build spike.pkr.hcl
 ```
-Run:
-```bash
-cd /tmp && packer init spike.pkr.hcl && packer build spike.pkr.hcl
-```
-Expected: either `Build 'amazon-ebs.spike' finished` (✅ feasible) or an `UnauthorizedOperation`/`AccessDenied` naming the blocked action.
-
-- [ ] **Step 4: Clean up the spike AMI + snapshot**
-
-Run:
+Expected: `finished` (✅ mechanics OK) — OR an `AccessDenied` because the **SSO identity is boundaried**; that's *expected and fine*, since the real bake runs under `learner-atlantis-role` in the pipeline. This only validates the template, not pipeline perms. Clean up:
 ```bash
 AMI=$(aws ec2 describe-images --owners self --filters "Name=name,Values=group5-procal-spike-delete-me" --query 'Images[0].ImageId' --output text)
-[ "$AMI" != "None" ] && aws ec2 deregister-image --image-id "$AMI"
-SNAP=$(aws ec2 describe-snapshots --owner-ids self --filters "Name=description,Values=*${AMI}*" --query 'Snapshots[0].SnapshotId' --output text 2>/dev/null)
-[ "$SNAP" != "None" ] && [ -n "$SNAP" ] && aws ec2 delete-snapshot --snapshot-id "$SNAP"
-rm -f /tmp/spike.pkr.hcl
+[ "$AMI" != "None" ] && aws ec2 deregister-image --image-id "$AMI"; rm -f /tmp/spike.pkr.hcl
 ```
 
-- [ ] **Step 5: Record the verdict** — note in the PR/handoff which credential path works (SSO direct vs assume `learner-atlantis-role`). **If both are blocked, STOP** and escalate to the mentor (need a build role) before continuing. No commit (no repo files changed).
+- [ ] **Step 4: Ground truth = the first `build-app-ami` pipeline run (Task 9)** — since `learner-atlantis-role` is only reachable via OIDC in CI, its real feasibility is proven the first time the pipeline bakes. If that run fails on a missing action, apply the Step-2 Packer-side workaround (don't edit the role). No commit (no repo files changed).
 
 ---
 

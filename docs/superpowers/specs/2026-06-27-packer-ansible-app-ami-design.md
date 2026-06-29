@@ -137,14 +137,18 @@ the unit. Same AMI serves maps & dora, staging & prod.
 
 ## Build pipeline & IAM
 
-- **Pilot:** `packer build` locally, end-to-end.
+- **Build identity (decided):** the bake runs in CI via OIDC → **`learner-atlantis-role`**
+  — the same broad role Terraform/Atlantis uses. **No separate build role** (simplicity
+  over least-privilege; the blast-radius trade-off is accepted and recorded). The role
+  can't be edited, so any missing Packer-default action (`CreateKeyPair`/`CreateSecurityGroup`)
+  is worked around on the Packer side (pre-created SG, or SSM connection).
 - **Productionized:** Bitbucket **`build-app-ami` custom pipeline** (manual or on
-  `packer/`+`ansible/` change) via OIDC. AMIs are versioned, tagged, immutable.
+  `packer/`+`ansible/` change), `oidc: true` → `learner-atlantis-role`. AMIs are
+  versioned, tagged, immutable.
+- **Pilot:** an optional local `packer build` validates the template/playbook mechanics,
+  but under the boundaried SSO identity it may be `AccessDenied` — the real bake is the
+  pipeline. Feasibility is confirmed by the first `build-app-ami` run.
 - **Promotion:** the *same AMI id* flows staging → prod (TF var / SSM).
-- **⚠️ Build-IAM under the learner boundary** — baking needs `ec2:RunInstances`,
-  `CreateImage`, `CreateSnapshot`, `CreateTags`, terminate, etc. The SSO identity /
-  boundaried roles may not allow these. **Validate first** — likely build via
-  `learner-atlantis-role` or a dedicated build role. **#1 risk.**
 
 ## AMI lifecycle
 
@@ -162,7 +166,9 @@ the `var.ami_id` override works, and the SSM version param/IAM wire up.
 
 1. **App runtime** — "binary in S3" implies a self-contained compiled binary
    (Go/Rust?) → `app-runtime` likely near-empty. Confirm when the app repos exist.
-2. **Build-IAM feasibility** — the gating risk (see above).
+2. **Build-IAM** — confirm `learner-atlantis-role` carries the bake actions (incl.
+   Packer defaults `CreateKeyPair`/`CreateSecurityGroup`); work around any gap on the
+   Packer side since the role can't be edited. No separate build role.
 3. **Version string scheme** — git tag / semver / build number; must be agreed with
    the (not-yet-created) maps/dora repos so the contract matches.
 4. **boots Lambda IAM** — replace the vestigial `iam_boots` instance profile with a
