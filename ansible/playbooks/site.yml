@@ -1,0 +1,14 @@
+---
+- name: Provision + deploy procal apps
+  hosts: all
+  become: true
+  roles:
+    - base
+    - { role: nginx, when: env == "staging" }
+    - alloy
+    - { role: maps, when: "'maps' in (service | default(''))" }
+    - { role: dora, when: "'dora' in (service | default(''))" }
+    - deploy
+  vars:
+    env: "{{ tags.env | default('staging') }}"
+    service: "{{ tags.service | default('') }}"

@@ -1,0 +1,5 @@
+---
+- name: Bake the procal app platform
+  hosts: all
+  become: true
+  roles: [base, alloy, maps, dora]

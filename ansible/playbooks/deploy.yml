@@ -1,0 +1,8 @@
+---
+- name: Deploy procal app
+  hosts: all
+  become: true
+  roles: [deploy]
+  vars:
+    env: "{{ tags.env }}"
+    service: "{{ tags.service }}"

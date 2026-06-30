@@ -1,0 +1,12 @@
+---
+- name: Update apt cache + safe upgrade
+  ansible.builtin.apt: { update_cache: true, upgrade: safe, cache_valid_time: 3600 }
+
+- name: Install common packages
+  ansible.builtin.apt: { name: "{{ base_packages }}", state: present }
+
+- name: Ensure SSM agent is enabled (snap on Ubuntu Jammy)
+  ansible.builtin.systemd: { name: snap.amazon-ssm-agent.amazon-ssm-agent.service, enabled: true, state: started }
+
+- name: Create /opt/procal
+  ansible.builtin.file: { path: /opt/procal, state: directory, mode: "0755" }

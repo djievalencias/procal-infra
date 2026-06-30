@@ -1,0 +1,2 @@
+---
+base_packages: [curl, unzip, jq, awscli, ca-certificates]

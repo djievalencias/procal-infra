@@ -1,0 +1,4 @@
+---
+- name: placeholder (alloy role — implemented by another workstream)
+  ansible.builtin.debug:
+    msg: "stub — real implementation pending"

@@ -1,0 +1,15 @@
+---
+plugin: amazon.aws.aws_ec2
+regions: [ap-southeast-3]
+filters:
+  tag:project: procal
+  instance-state-name: [running]
+keyed_groups:
+  - key: tags.service
+    prefix: svc
+  - key: tags.env
+    prefix: env
+hostnames:
+  - instance-id
+compose:
+  ansible_aws_ssm_instance_id: instance_id
