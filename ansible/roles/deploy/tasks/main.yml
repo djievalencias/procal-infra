@@ -1,4 +1,15 @@
 ---
-- name: placeholder (deploy role — implemented by another workstream)
-  ansible.builtin.debug:
-    msg: "stub — real implementation pending"
+- name: Install pull-and-restart.sh
+  ansible.builtin.copy: { src: pull-and-restart.sh, dest: /opt/procal/pull-and-restart.sh, mode: "0755" }
+
+- name: Create hooks dir
+  ansible.builtin.file: { path: /opt/procal/hooks, state: directory, mode: "0755" }
+
+- name: Record env marker
+  ansible.builtin.copy: { content: "{{ env }}", dest: /opt/procal/env, mode: "0644" }
+
+- name: Install boot self-deploy unit
+  ansible.builtin.template: { src: procal-boot.service.j2, dest: /etc/systemd/system/procal-boot.service, mode: "0644" }
+
+- name: Enable boot self-deploy
+  ansible.builtin.systemd: { name: procal-boot.service, enabled: true, daemon_reload: true }

@@ -1,0 +1,11 @@
+[Unit]
+Description=procal boot self-deploy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c 'APP="{{ deploy_app }}"; ENV="$(cat /opt/procal/env)"; SHA="$(aws ssm get-parameter --name /group5-procal/$ENV/$APP/current-sha --region ap-southeast-3 --query Parameter.Value --output text)"; [ "$SHA" != "None" ] && /opt/procal/pull-and-restart.sh "$APP" "$SHA"'
+
+[Install]
+WantedBy=multi-user.target
