@@ -5,7 +5,8 @@ variable "name_prefix" {
 
 variable "secrets" {
   type = map(object({
-    description = optional(string, "Managed app credentials.")
+    recovery_window_in_days = optional(number, 0)
+    description             = optional(string, "Managed app credentials.")
   }))
   description = "App secrets to create, keyed by service name."
 }
