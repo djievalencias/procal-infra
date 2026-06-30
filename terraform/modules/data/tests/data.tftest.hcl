@@ -46,25 +46,25 @@ run "managed_password_mode" {
   }
 }
 
-run "unencrypted_by_default" {
+run "encrypted_by_default" {
   command = plan
-
-  assert {
-    condition     = aws_db_instance.this["rds"].storage_encrypted == false
-    error_message = "storage must default to unencrypted (learner SSO lacks KMS; encryption is opt-in via tfvars)."
-  }
-}
-
-run "encryption_can_be_enabled" {
-  command = plan
-
-  variables {
-    storage_encrypted = true
-  }
 
   assert {
     condition     = aws_db_instance.this["rds"].storage_encrypted == true
-    error_message = "storage_encrypted=true must enable encryption (the learner-atlantis-role apply path)."
+    error_message = "storage must default to encrypted (SSE-KMS)."
+  }
+}
+
+run "encryption_can_be_disabled" {
+  command = plan
+
+  variables {
+    storage_encrypted = false
+  }
+
+  assert {
+    condition     = aws_db_instance.this["rds"].storage_encrypted == false
+    error_message = "storage_encrypted=false must disable encryption."
   }
 }
 

@@ -4,7 +4,6 @@ module "data" {
   subnet_ids         = data.terraform_remote_state.shared.outputs.prod_private_subnet_ids
   security_group_ids = [data.terraform_remote_state.shared.outputs.sg_prod_rds_id]
   databases          = var.databases
-  storage_encrypted  = true # prod encrypts at rest (SSE-KMS); applied via learner-atlantis-role
 }
 
 # DB master credentials → the dora service secret (modules/secrets owns the
