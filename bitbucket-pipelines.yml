@@ -273,3 +273,16 @@ pipelines:
                 terraform -chdir="terraform/modules/$m" init -input=false || exit 1
                 terraform -chdir="terraform/modules/$m" test -test-directory=tests/integration || exit 1
               done
+    staging-deploy:
+      - step:
+          name: ansible provision + deploy (staging, via SSM)
+          runs-on: [self.hosted, linux, procalvpc]
+          oidc: true
+          script:
+            - export AWS_REGION=ap-southeast-3
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - pip install --quiet ansible boto3
+            - cd ansible && ansible-galaxy collection install -r requirements.yml
+            - ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit env_staging
