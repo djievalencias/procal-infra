@@ -286,3 +286,15 @@ pipelines:
             - pip install --quiet ansible boto3
             - cd ansible && ansible-galaxy collection install -r requirements.yml
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit env_staging
+    prod-bake:
+      - step:
+          name: bake group5-procal-app AMI (prod)
+          oidc: true
+          image: alpine:3.20
+          script:
+            - apk add --no-cache curl unzip python3 py3-pip openssh-client
+            - pip install --break-system-packages ansible-core
+            - curl -fsSL https://releases.hashicorp.com/packer/1.11.2/packer_1.11.2_linux_amd64.zip -o /tmp/p.zip && unzip -o /tmp/p.zip -d /usr/local/bin
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token AWS_REGION=ap-southeast-3
+            - cd packer && packer init app.pkr.hcl && packer build -var "git_sha=${BITBUCKET_COMMIT:0:7}" app.pkr.hcl
