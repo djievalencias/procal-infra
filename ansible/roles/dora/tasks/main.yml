@@ -1,4 +1,40 @@
 ---
-- name: placeholder (dora role — implemented by another workstream)
-  ansible.builtin.debug:
-    msg: "stub — real implementation pending"
+- name: Add the deadsnakes PPA (Python 3.12 on Ubuntu 22.04)
+  apt_repository:
+    repo: "ppa:deadsnakes/ppa"
+    state: present
+
+- name: Install Python {{ dora_python_version }}
+  apt:
+    name:
+      - "python{{ dora_python_version }}"
+      - "python{{ dora_python_version }}-venv"
+    update_cache: true
+    state: present
+
+- name: Ensure procal env + hooks directories exist
+  file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /etc/procal
+    - /opt/procal/hooks
+
+- name: Install the dora deploy hook
+  copy:
+    src: hooks/dora.sh
+    dest: /opt/procal/hooks/dora.sh
+    mode: "0755"
+
+- name: Install the dora.service systemd unit
+  template:
+    src: dora.service.j2
+    dest: /etc/systemd/system/dora.service
+    mode: "0644"
+
+- name: Enable the dora service (started later by deploy)
+  systemd:
+    name: dora.service
+    enabled: true
+    daemon_reload: true
