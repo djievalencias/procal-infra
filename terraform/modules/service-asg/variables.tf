@@ -87,3 +87,21 @@ variable "user_data" {
   type        = string
   default     = null
 }
+
+variable "tags" {
+  description = "Extra tags merged onto launched instances (propagated by the launch template). App callers set the lowercase inventory/SSM-targeting keys (project/service/env)."
+  type        = map(string)
+  default     = {}
+}
+
+variable "use_baked_ami" {
+  description = "When true, launch from the self-owned group5-procal-app baked AMI (Packer); when false (default), fall back to the stock Ubuntu Jammy AMI so configs still plan before the first bake."
+  type        = bool
+  default     = false
+}
+
+variable "app_ami_id" {
+  description = "Explicit AMI id override. When set (non-null), it wins over both use_baked_ami discovery and the stock-Ubuntu fallback."
+  type        = string
+  default     = null
+}

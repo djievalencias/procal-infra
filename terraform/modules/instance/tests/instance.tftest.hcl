@@ -50,3 +50,32 @@ run "no_public_ip_by_default" {
     error_message = "instances should not get a public IP (private subnets only)."
   }
 }
+
+# tags default to no-op (only the Name tag) so existing callers are unaffected.
+run "tags_default_to_name_only" {
+  command = plan
+
+  assert {
+    condition     = aws_instance.this.tags == tomap({ Name = "group5-procal-staging-maps-ec2" })
+    error_message = "with no tags input the instance should carry only its Name tag."
+  }
+}
+
+# App callers can set the lowercase inventory/SSM-targeting keys.
+run "app_tags_are_merged" {
+  command = plan
+
+  variables {
+    tags = { project = "procal", service = "maps", env = "staging" }
+  }
+
+  assert {
+    condition = (
+      aws_instance.this.tags["project"] == "procal" &&
+      aws_instance.this.tags["service"] == "maps" &&
+      aws_instance.this.tags["env"] == "staging" &&
+      aws_instance.this.tags["Name"] == "group5-procal-staging-maps-ec2"
+    )
+    error_message = "app tags (project/service/env) must merge alongside the Name tag."
+  }
+}
