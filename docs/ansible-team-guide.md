@@ -81,7 +81,10 @@ build), **`local`** (prod first-boot self-deploy).
   repos publish artifacts to the bucket. Everything in this guide can be **built and
   lint/syntax-checked offline**; only the actual pipeline runs need live AWS.
 - **The in-VPC runner exists:** Bitbucket self-hosted runner labelled `procalvpc` (the
-  SonarQube steps already use it). Our pipelines run there.
+  SonarQube steps already use it — SonarQube needs the private `$SONAR_HOST_URL`). Our
+  Ansible push/deploy pipelines do **not** need it: the `community.aws.aws_ssm` connection
+  reaches instances via the SSM API + the instance's outbound agent (no inbound VPC path),
+  so they run on the **default Bitbucket cloud runner**.
 - **Auth:** pipelines use OIDC → `arn:aws:iam::092201262369:role/learner-atlantis-role`
   (mentor-owned, can't be edited — if it lacks an SSM action we work around it, we don't
   edit it).
@@ -150,8 +153,9 @@ wiring (pipelines, Packer, Terraform). You're the integrator.
    that reads `current-sha` and self-deploys on a fresh ASG instance. Define the
    `/opt/procal/hooks/<app>.sh` convention C plugs into. *Done when:* `ansible-lint
    roles/deploy` clean + `shellcheck` clean on the script.
-3. **staging-deploy pipeline** (plan Task 7). A `custom:` pipeline on the `procalvpc`
-   runner, OIDC → learner-atlantis-role, that runs `ansible-playbook ... site.yml --limit
+3. **staging-deploy pipeline** (plan Task 7). A `custom:` pipeline on the **default cloud
+   runner** (the `aws_ssm` connection needs no VPC reachability), OIDC →
+   learner-atlantis-role, that runs `ansible-playbook ... site.yml --limit
    env_staging` over SSM. *Done when:* YAML parses, no colon-space trap.
 4. **Packer + prod-bake pipeline** (plan Task 8). `packer/app.pkr.hcl` runs `bake.yml`
    (provision roles only — no nginx/deploy-app) → tags `group5-procal-app` AMI; a
