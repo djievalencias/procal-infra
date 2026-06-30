@@ -43,3 +43,15 @@ variable "tags" {
   default     = {}
   description = "Base tags merged onto every resource."
 }
+
+variable "loki_url" {
+  type        = string
+  default     = ""
+  description = "Loki push endpoint for the alloy agent (/etc/alloy/endpoints.env). Empty until the observability workstream lands."
+}
+
+variable "mimir_url" {
+  type        = string
+  default     = ""
+  description = "Mimir push endpoint for the alloy agent (/etc/alloy/endpoints.env). Empty until the observability workstream lands."
+}

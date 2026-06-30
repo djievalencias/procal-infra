@@ -37,3 +37,15 @@ variable "queues" {
   }))
   description = "SQS queues to create, keyed by queue name set in terraform.tfvars."
 }
+
+variable "loki_url" {
+  type        = string
+  default     = ""
+  description = "Loki push endpoint for the alloy agent (/etc/alloy/endpoints.env). Empty until the observability workstream lands."
+}
+
+variable "mimir_url" {
+  type        = string
+  default     = ""
+  description = "Mimir push endpoint for the alloy agent (/etc/alloy/endpoints.env). Empty until the observability workstream lands."
+}

@@ -9,6 +9,9 @@ module "maps_asg" {
   instance_type         = "t3.micro"
   root_volume_size      = 20
   app_port              = 5173
+  use_baked_ami         = true
+  tags                  = local.app_tags["maps"]
+  user_data             = local.maps_user_data
 }
 
 module "dora_asg" {
@@ -22,6 +25,9 @@ module "dora_asg" {
   instance_type         = "t3.micro"
   root_volume_size      = 20
   app_port              = 8000
+  use_baked_ami         = true
+  tags                  = local.app_tags["dora"]
+  user_data             = local.dora_user_data
 }
 
 #
