@@ -276,14 +276,21 @@ pipelines:
     staging-deploy:
       - step:
           name: ansible provision + deploy (staging, via SSM)
-          runs-on: [self.hosted, linux, procalvpc]
+          # Runs on the DEFAULT Bitbucket cloud runner — NOT the in-VPC self-hosted
+          # runner. Ansible's community.aws.aws_ssm connection reaches instances via
+          # the SSM API + the instance's outbound agent, so it needs no network path
+          # into the VPC. The cloud runner has no AWS CLI / session-manager-plugin,
+          # so we install ansible-core + boto3 + awscli (pip) and the SSM plugin.
+          image: python:3.12-slim
           oidc: true
           script:
             - export AWS_REGION=ap-southeast-3
             - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
             - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
-            - pip install --quiet ansible boto3
+            - apt-get update && apt-get install -y --no-install-recommends curl unzip
+            - curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o /tmp/smp.deb && dpkg -i /tmp/smp.deb
+            - pip install --quiet ansible-core boto3 awscli
             - cd ansible && ansible-galaxy collection install -r requirements.yml
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit env_staging
     prod-bake:
@@ -301,7 +308,12 @@ pipelines:
     prod-deploy:
       - step:
           name: ansible deploy (prod, via SSM) — manual
-          runs-on: [self.hosted, linux, procalvpc]
+          # Runs on the DEFAULT Bitbucket cloud runner — NOT the in-VPC self-hosted
+          # runner. Ansible's community.aws.aws_ssm connection reaches instances via
+          # the SSM API + the instance's outbound agent, so it needs no network path
+          # into the VPC. The cloud runner has no AWS CLI / session-manager-plugin,
+          # so we install ansible-core + boto3 + awscli (pip) and the SSM plugin.
+          image: python:3.12-slim
           oidc: true
           trigger: manual
           script:
@@ -309,6 +321,8 @@ pipelines:
             - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
             - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
-            - pip install --quiet ansible boto3
+            - apt-get update && apt-get install -y --no-install-recommends curl unzip
+            - curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o /tmp/smp.deb && dpkg -i /tmp/smp.deb
+            - pip install --quiet ansible-core boto3 awscli
             - cd ansible && ansible-galaxy collection install -r requirements.yml
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/deploy.yml --limit env_prod
