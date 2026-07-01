@@ -1,5 +1,4 @@
 ---
 nginx_server_names:
-  grafana: group5-procal-grafana.private.devopsinstitute.id
-  sonarqube: group5-procal-sonarqube.private.devopsinstitute.id
-  atlantis: group5-procal-atlantis.devopsinstitute.id
+  maps: group5-procal-staging.private.devopsinstitute.id
+  dora: group5-procal-staging-api.private.devopsinstitute.id
