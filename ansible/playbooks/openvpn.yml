@@ -1,0 +1,6 @@
+---
+- name: Provision the OpenVPN server
+  hosts: svc_openvpn
+  become: true
+  roles:
+    - openvpn

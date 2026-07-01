@@ -5,9 +5,9 @@ filters:
   tag:Project: procal
   instance-state-name: [running]
 keyed_groups:
-  - key: tags.service
+  - key: ec2_tags.Service
     prefix: svc
-  - key: tags.Environment
+  - key: ec2_tags.Environment
     prefix: env
 hostnames:
   - instance-id
