@@ -1,0 +1,25 @@
+---
+argument_specs:
+  main:
+    short_description: Staging/shared TLS reverse proxy for procal services.
+    description:
+      - Installs nginx with a self-signed cert and reverse-proxies :443 to the
+        host's local service port. Selects the upstream port and public hostname
+        from the maps below, keyed by the host's `service`.
+    options:
+      service:
+        type: str
+        required: true
+        description: The host's service tag (maps, dora, grafana, ...). Selects the upstream port and hostname.
+      app_ports:
+        type: dict
+        required: true
+        description: Map of service name to the local port nginx proxies to (e.g. maps=5173).
+      nginx_server_names:
+        type: dict
+        required: true
+        description: Map of service name to the hostname nginx serves (cert CN + server_name).
+      nginx_cert_dir:
+        type: str
+        default: /etc/nginx/ssl
+        description: Directory holding the generated self-signed cert and key.
