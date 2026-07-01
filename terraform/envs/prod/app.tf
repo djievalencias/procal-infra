@@ -34,7 +34,10 @@ locals {
     "MAPS_URL=https://group5-procal.devopsinstitute.id",
     "RDS_HOST=${module.data.db_hosts["rds"]}",
     "RDS_SECRET_ARN=${module.secrets.secret_arns["dora"]}",
-    "DB_SSL_CA=/etc/procal/rds-ca.pem",
+    # Empty = dora connects without client-side TLS verification (avoids the
+    # FileNotFoundError crash when the CA path is absent). To enable verify-full,
+    # bake the public RDS global-bundle.pem into the AMI and set this to its path.
+    "DB_SSL_CA=",
     "AWS_REGION=${local.app_region}",
     "JWT_ALGORITHM=HS256",
     "JWT_EXPIRE_MINUTES=60",
