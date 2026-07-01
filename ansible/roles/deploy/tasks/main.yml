@@ -15,3 +15,13 @@
 
 - name: Enable boot self-deploy
   ansible.builtin.systemd: { name: procal-boot.service, enabled: true, daemon_reload: true }
+
+- name: Deploy the current release (push path only — bake installs, doesn't run)
+  # On a staging-deploy / prod-deploy push, re-run procal-boot: it reads the
+  # current-sha pointer from SSM and pulls+restarts the app. Skipped during a
+  # Packer bake (procal_deploy unset) so the AMI ships the machinery with no app
+  # baked in. Safe no-op when current-sha is still "none" (nothing built yet).
+  ansible.builtin.systemd:
+    name: procal-boot.service
+    state: restarted
+  when: procal_deploy | default(false) | bool
