@@ -296,11 +296,16 @@ pipelines:
     prod-bake:
       - step:
           name: bake group5-procal-app AMI (prod)
+          # python:3.12-slim (glibc) — the AWS session-manager-plugin ships as a
+          # glibc .deb and won't run on alpine/musl. The Packer build connects to
+          # the temp instance over SSM (ssh_interface = session_manager), so the
+          # runner needs the plugin + an ssh client for the tunnel.
           oidc: true
-          image: alpine:3.20
+          image: python:3.12-slim
           script:
-            - apk add --no-cache curl unzip python3 py3-pip openssh-client
-            - pip install --break-system-packages ansible-core
+            - apt-get update && apt-get install -y --no-install-recommends curl unzip openssh-client
+            - curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o /tmp/smp.deb && dpkg -i /tmp/smp.deb
+            - pip install --quiet ansible-core boto3
             - curl -fsSL https://releases.hashicorp.com/packer/1.11.2/packer_1.11.2_linux_amd64.zip -o /tmp/p.zip && unzip -o /tmp/p.zip -d /usr/local/bin
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
             - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token AWS_REGION=ap-southeast-3
