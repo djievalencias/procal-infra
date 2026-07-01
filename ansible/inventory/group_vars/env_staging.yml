@@ -1,0 +1,4 @@
+---
+nginx_server_names:
+  maps: group5-procal-staging.private.devopsinstitute.id
+  dora: group5-procal-staging-api.private.devopsinstitute.id
