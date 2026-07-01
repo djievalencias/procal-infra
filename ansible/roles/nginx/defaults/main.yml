@@ -1,3 +1,4 @@
 ---
 nginx_cert_dir: /etc/nginx/ssl
 nginx_server_name: "{{ nginx_server_names[service] | mandatory }}"
+nginx_app_port: "{{ app_ports[service] | mandatory }}"
