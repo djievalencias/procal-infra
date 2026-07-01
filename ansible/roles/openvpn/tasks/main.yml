@@ -1,0 +1,44 @@
+---
+- name: Install curl on Debian/Ubuntu
+  apt:
+    name: curl
+    state: present
+    update_cache: true
+
+- name: Download the OpenVPN installer
+  get_url:
+    url: "https://raw.githubusercontent.com/angristan/openvpn-install/935e5591e1de09d95251afd18ab7fe85685e6905/openvpn-install.sh"
+    dest: "{{ openvpn_installer }}"
+    mode: "0755"
+
+- name: Run the OpenVPN installer
+  command:
+    cmd: "{{ openvpn_installer }}"
+    creates: /etc/openvpn/server/server.conf
+  environment:
+    NON_INTERACTIVE_INSTALL: "y"
+    APPROVE_INSTALL: "y"
+    APPROVE_IP: "y"
+    NEW_CLIENT: "n"
+    ENDPOINT: "{{ openvpn_endpoint }}"
+
+- name: Disable full-tunnel (remove redirect-gateway)
+  lineinfile:
+    path: /etc/openvpn/server/server.conf
+    regexp: 'redirect-gateway'
+    state: absent
+  notify: Restart openvpn
+
+- name: Push the VPC route to clients
+  lineinfile:
+    path: /etc/openvpn/server/server.conf
+    line: 'push "route {{ openvpn_vpc_cidr }} {{ openvpn_vpc_netmask }}"'
+    state: present
+  notify: Restart openvpn
+
+- name: Create client profiles
+  command:
+    cmd: "{{ openvpn_installer }} client add {{ item }}"
+    chdir: /root
+    creates: "/root/{{ item }}.ovpn"
+  loop: "{{ openvpn_clients }}"

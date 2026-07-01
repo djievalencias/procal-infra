@@ -29,13 +29,13 @@ variable "name_prefix" {
 variable "openvpn_instance_type" {
   type        = string
   default     = "t3.micro"
-  description = "Instance type for the OpenVPN box."
+  description = "Instance type for the OpenVPN."
 }
 
 variable "openvpn_key_name" {
   type        = string
   default     = null
-  description = "Optional EC2 key pair for the OpenVPN box. Null = SSM-only access."
+  description = "Optional EC2 key pair for the OpenVPN. Null = SSM-only access."
 }
 
 variable "atlantis_instance_profile_name" {

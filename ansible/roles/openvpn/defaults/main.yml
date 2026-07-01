@@ -1,0 +1,5 @@
+openvpn_installer: /root/openvpn-install.sh
+openvpn_endpoint: ""
+openvpn_vpc_cidr: "10.20.0.0"
+openvpn_vpc_netmask: "255.255.0.0"
+openvpn_clients: [sherly, dedrick, valen]

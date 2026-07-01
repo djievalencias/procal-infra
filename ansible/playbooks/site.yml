@@ -9,8 +9,8 @@
     - { role: dora, when: "'dora' in (service | default(''))" }
     - deploy
   vars:
-    env: "{{ tags.env | default('staging') }}"
-    service: "{{ tags.service | default('') }}"
+    env: "{{ ec2_tags.Environment | default('staging') }}"
+    service: "{{ ec2_tags.Service | default('') }}"
     procal_deploy: true # push path: provision AND deploy (bake.yml leaves this unset)
 
 - name: Setup nginx for shared web services
@@ -19,7 +19,7 @@
   roles:
     - nginx
   vars:
-    service: "{{ tags.service }}"
+    service: "{{ ec2_tags.Service }}"
 
 - name: Setup nginx for app services (staging only)
   hosts: svc_maps:svc_dora:&env_staging
@@ -27,4 +27,4 @@
   roles:
     - nginx
   vars:
-    service: "{{ tags.service }}"
+    service: "{{ ec2_tags.Service }}"

@@ -4,6 +4,6 @@
   become: true
   roles: [deploy]
   vars:
-    env: "{{ tags.env }}"
-    service: "{{ tags.service }}"
+    env: "{{ ec2_tags.Environment }}"
+    service: "{{ ec2_tags.Service }}"
     procal_deploy: true # push path: pull+restart the current release (bake.yml leaves this unset)
