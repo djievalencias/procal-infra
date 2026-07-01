@@ -4,7 +4,6 @@
   become: true
   roles:
     - base
-    - { role: nginx, when: env == "staging" }
     - alloy
     - { role: maps, when: "'maps' in (service | default(''))" }
     - { role: dora, when: "'dora' in (service | default(''))" }
@@ -13,3 +12,19 @@
     env: "{{ tags.env | default('staging') }}"
     service: "{{ tags.service | default('') }}"
     procal_deploy: true # push path: provision AND deploy (bake.yml leaves this unset)
+
+- name: Setup nginx for shared web services
+  hosts: [svc_grafana, svc_sonarqube]
+  become: true
+  roles:
+    - nginx
+  vars:
+    service: "{{ tags.service }}"
+
+- name: Setup nginx for app services (staging only)
+  hosts: svc_maps:svc_dora:&env_staging
+  become: true
+  roles:
+    - nginx
+  vars:
+    service: "{{ tags.service }}"
