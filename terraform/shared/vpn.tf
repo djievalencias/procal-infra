@@ -49,7 +49,10 @@ resource "aws_instance" "openvpn" {
     encrypted   = true
   }
 
-  tags = { Name = "${var.name_prefix}-openvpn" }
+  # Inventory/SSM-targeting tags for future Ansible work (see grafana_ec2).
+  # env = "mgmt" (not "shared"): isolates this AL2023, network-critical box from
+  # any bulk env_shared run — the Ubuntu-oriented roles would break on it anyway.
+  tags = { Name = "${var.name_prefix}-openvpn", project = "procal", service = "openvpn", env = "mgmt" }
 }
 
 # EIP is allocated independently of the instance so its address is known before
