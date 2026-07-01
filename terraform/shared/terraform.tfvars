@@ -10,7 +10,7 @@ name_prefix = "group5-procal"
 
 # --- Atlantis ---
 # Required: the mentor-owned unboundaried role Atlantis assumes to run Terraform.
-atlantis_instance_profile_name = "learner-atlantis-instance-profile"
+atlantis_instance_profile_name = "learner-atlantis-role"
 atlantis_instance_type         = "t3.small"
 atlantis_version               = "0.44.0"
 
