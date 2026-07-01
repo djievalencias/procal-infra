@@ -1,0 +1,12 @@
+---
+- name: Install nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+    update_cache: true
+
+- name: Install python cryptography (for community.crypto)
+  ansible.builtin.apt:
+    name: python3-cryptography
+    state: present
+    update_cache: true
