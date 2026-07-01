@@ -82,3 +82,15 @@ module "iam_bitbucket_runner" {
     ssm = aws_iam_policy.ssm_access.arn
   }
 }
+
+# Instance profile for the ephemeral Packer build instance (prod-bake). Carries
+# only SSM core so `packer build` connects over Session Manager (no public SSH /
+# bastion). Profile name is stable — packer/app.pkr.hcl references it by name.
+module "iam_packer_build" {
+  source      = "../modules/instance-iam"
+  name_prefix = var.name_prefix
+  service     = "packer-build"
+  policy_arns = {
+    ssm = aws_iam_policy.ssm_access.arn
+  }
+}

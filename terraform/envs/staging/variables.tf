@@ -16,6 +16,7 @@ variable "databases" {
     engine_version          = optional(string, "16")
     multi_az                = optional(bool, false)
     master_username         = optional(string, "procal")
+    db_name                 = optional(string)
     backup_retention_period = optional(number, 7)
     deletion_protection     = optional(bool, false)
     skip_final_snapshot     = optional(bool, true)
@@ -36,4 +37,16 @@ variable "queues" {
     max_receive_count = optional(number, 5)
   }))
   description = "SQS queues to create, keyed by queue name set in terraform.tfvars."
+}
+
+variable "loki_url" {
+  type        = string
+  default     = ""
+  description = "Loki push endpoint for the alloy agent (/etc/alloy/endpoints.env). Empty until the observability workstream lands."
+}
+
+variable "mimir_url" {
+  type        = string
+  default     = ""
+  description = "Mimir push endpoint for the alloy agent (/etc/alloy/endpoints.env). Empty until the observability workstream lands."
 }

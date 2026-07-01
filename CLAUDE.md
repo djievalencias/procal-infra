@@ -6,12 +6,45 @@ captures the invariants and conventions that must not be broken.
 
 ## What this is
 
-`procal-infra` v2 is a **from-scratch, Terraform-only** rewrite of the group5
-"procal" infrastructure (the `maps`, `dora`, and `boots` apps). **No Ansible, no
-Packer, no baked AMIs** — instances boot a stock AMI + cloud-init `user_data`.
+`procal-infra` v2 is a **from-scratch, Terraform-first** rewrite of the group5
+"procal" infrastructure (the `maps`, `dora`, and `boots` apps). Terraform owns
+the VPC/instances/ASGs/data/edge; the `maps`/`dora` **app layer is provisioned
+and deployed by Ansible** (with Packer for the prod golden AMI) — see the **App
+deploy model** below. `boots` stays a Lambda (`modules/boots`).
 App/staging/prod/Atlantis instances run **Ubuntu 22.04 (Jammy)** (`modules/instance`,
-`modules/service-asg` → use `apt-get` in user_data); only the **OpenVPN box is
-AL2023** (`shared/vpn.tf`). The pre-rewrite IaC is preserved on branch `archive/pre-rewrite`.
+`modules/service-asg`, and the Packer source → use `apt-get`); only the
+**OpenVPN box is AL2023** (`shared/vpn.tf`). The pre-rewrite IaC is preserved on
+branch `archive/pre-rewrite`.
+
+> The original v2 pivot read "No Ansible, no Packer, no baked AMIs — instances
+> boot a stock AMI + cloud-init `user_data`." That has been **superseded** for
+> the app layer (see the next subsection); the OpenVPN box is still a plain
+> Terraform + `user_data` instance.
+
+### App deploy model (maps / dora)
+
+The Ansible roles (`base`/`nginx`/`alloy`/`maps`/`dora`/`deploy`, under
+`ansible/`) are consumed **two ways**:
+
+- **Staging** runs a **stock** Ubuntu AMI; the full `playbooks/site.yml` is
+  **pushed live via `community.aws.aws_ssm`** (no VPC reachability needed — the
+  push runs on the default Bitbucket cloud runner) — it provisions *and* deploys.
+  Staging nginx terminates TLS with a **self-signed cert** (Let's Encrypt can't
+  validate the private Route 53 zone; the iOS app trusts it / adds an ATS
+  exception). Prod has an ALB, so no nginx.
+- **Prod** ASG instances boot a **Packer-baked `group5-procal-app` AMI** (same
+  provision roles via `playbooks/bake.yml`). The app is **not** baked in: it
+  ships as an **S3 tarball** (`s3://group5-procal-artifacts/<app>/<sha>.tar.gz`)
+  that a fresh instance **pulls at boot** (`procal-boot.service`, keyed off the
+  SSM `/group5-procal/<env>/<app>/current-sha` pointer); fleet redeploys are
+  pushed deploy-only via `aws_ssm`.
+
+Full operator details (the `staging-deploy` / `prod-bake` / `prod-deploy`
+pipelines, the artifact/version contract, the inventory `--limit env_*`
+convention) live in **[`docs/ansible-pipeline-runbook.md`](docs/ansible-pipeline-runbook.md)**;
+the design rationale is in `docs/superpowers/specs/` + `docs/superpowers/plans/`
+(the `2026-06-27-ansible-pipeline-redesign*` files). Auth for all of them is
+OIDC → `learner-atlantis-role`.
 
 - **AWS account:** `092201262369` · **region:** `ap-southeast-3`
 - **Local apply identity:** the SSO profile `092201262369_AWS-Learners-Permission`

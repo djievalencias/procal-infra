@@ -5,8 +5,18 @@
 
 locals {
   name = "${var.name_prefix}-${var.service}"
+
+  # AMI selection (prod app tier):
+  #   1. explicit app_ami_id override (CI can pin an exact bake), else
+  #   2. the self-owned group5-procal-app baked AMI when use_baked_ami = true, else
+  #   3. the stock Ubuntu Jammy AMI (default — lets configs plan before the first bake).
+  image_id = coalesce(
+    var.app_ami_id,
+    var.use_baked_ami ? one(data.aws_ami.app[*].id) : data.aws_ami.ubuntu.id,
+  )
 }
 
+# Stock Ubuntu Jammy — the pre-bake fallback (also what staging instances use).
 data "aws_ami" "ubuntu" {
   most_recent = true
   owners      = ["099720109477"]
@@ -20,10 +30,26 @@ data "aws_ami" "ubuntu" {
   }
 }
 
+# Self-owned Packer bake — selected only when use_baked_ami = true (and no explicit
+# app_ami_id). Matches the AMI Packer produces: Name=group5-procal-app, tag role=app.
+data "aws_ami" "app" {
+  count       = var.use_baked_ami && var.app_ami_id == null ? 1 : 0
+  most_recent = true
+  owners      = ["self"]
+  filter {
+    name   = "tag:role"
+    values = ["app"]
+  }
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
+}
+
 # ── Launch template: the instance blueprint the ASG stamps out. ───────────────
 resource "aws_launch_template" "this" {
   name_prefix   = "${local.name}-lt-"
-  image_id      = data.aws_ami.ubuntu.id
+  image_id      = local.image_id
   instance_type = var.instance_type
   key_name      = var.key_name
   user_data     = var.user_data == null ? null : base64encode(var.user_data)
@@ -50,7 +76,7 @@ resource "aws_launch_template" "this" {
 
   tag_specifications {
     resource_type = "instance"
-    tags          = { Name = "${local.name}-ec2" }
+    tags          = merge({ Name = "${local.name}-ec2" }, var.tags)
   }
 
   lifecycle {
@@ -100,6 +126,17 @@ resource "aws_autoscaling_group" "this" {
     key                 = "Name"
     value               = "${local.name}-asg"
     propagate_at_launch = false
+  }
+
+  # App tags (project/service/env) propagate onto launched instances so the
+  # Ansible dynamic inventory + SSM tag-targeting find them.
+  dynamic "tag" {
+    for_each = var.tags
+    content {
+      key                 = tag.key
+      value               = tag.value
+      propagate_at_launch = true
+    }
   }
 
   lifecycle {

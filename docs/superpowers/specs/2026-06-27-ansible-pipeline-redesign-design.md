@@ -22,7 +22,7 @@ Pipeline-push config management can't configure an instance the ASG launches on 
 1. **Shared roles:** `base`, `nginx`, `alloy`, `maps`, `dora`, `deploy` — connection-agnostic (run under `aws_ssm` from the pipeline, `local` in the Packer build, `local` at prod boot).
 2. **Staging = push, stock AMI, no Packer.** Custom pipeline → `ansible-playbook -i aws_ec2.yml -c aws_ssm` limited to `env=staging`.
 3. **Prod = Packer bake** of the platform (runtime + deploy mechanism) from the provision roles; the ALB fronts prod (no nginx there); app pulled at boot + pushed via `aws_ssm`.
-4. **Connection = `community.aws.aws_ssm`** — no SSH, no open :22, no keys. Pipelines run on the in-VPC `procalvpc` self-hosted runner, OIDC → `learner-atlantis-role`.
+4. **Connection = `community.aws.aws_ssm`** — no SSH, no open :22, no keys. Because `aws_ssm` reaches instances via the SSM API + the instance's outbound agent (no inbound VPC path needed), the push/deploy pipelines run on the **default Bitbucket cloud runner** (not the in-VPC `procalvpc` runner), OIDC → `learner-atlantis-role`.
 5. **nginx role = staging-only, self-signed TLS.** Staging has no ALB and the future iOS app hits dora directly; **iOS App Transport Security requires HTTPS**, so nginx terminates TLS on :443 → local app port. **Let's Encrypt does NOT work** for `*.private.devopsinstitute.id` — DNS-01 validates over *public* DNS and that's a private Route53 zone (NXDOMAIN for LE's resolvers). So the cert is **self-signed**; the iOS app trusts it / adds an ATS exception for the staging host. Prod uses the ALB's real ACM cert (unchanged).
 6. **provision + deploy** both done by Ansible (not just provisioning).
 7. boots = Lambda (`update-function-code`), no AMI/instance/Ansible.
@@ -50,7 +50,7 @@ Pipeline-push config management can't configure an instance the ASG launches on 
 
 - `amazon.aws.aws_ec2` dynamic inventory; `keyed_groups` on `tag:service` + `tag:env`; `filters` to the run's env. Hosts addressed by instance id over SSM.
 - Connection `community.aws.aws_ssm` (S3 bucket for the SSM file transfer = the artifacts bucket or a dedicated transfer prefix).
-- Runs on the `procalvpc` runner; OIDC → `learner-atlantis-role`; needs `ssm:StartSession`/`SendCommand`, `ec2:DescribeInstances`, `s3` for transfer.
+- Runs on the **default Bitbucket cloud runner** (the `aws_ssm` connection needs no VPC reachability — it goes through the SSM API + the instance agent); OIDC → `learner-atlantis-role`; needs `ssm:StartSession`/`SendCommand`, `ec2:DescribeInstances`, `s3` for transfer.
 
 ## Data flow
 

@@ -118,3 +118,22 @@ run "prod_safety_knobs" {
     error_message = "a final snapshot identifier must be set when skip_final_snapshot is false."
   }
 }
+
+run "app_database_is_created" {
+  command = plan
+
+  variables {
+    databases = {
+      rds = {
+        instance_class    = "db.t4g.micro"
+        allocated_storage = 20
+        db_name           = "dora"
+      }
+    }
+  }
+
+  assert {
+    condition     = aws_db_instance.this["rds"].db_name == "dora"
+    error_message = "db_name must flow through to the instance so the app database is created."
+  }
+}

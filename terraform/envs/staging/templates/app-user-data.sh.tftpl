@@ -1,0 +1,41 @@
+#!/bin/bash
+# cloud-init user_data for a procal app instance (${app} / ${env}).
+#
+# Writes the per-env config files the Ansible deploy model expects:
+#   /opt/procal/env            — env marker read by pull-and-restart.sh + procal-boot
+#   /opt/procal/app            — service marker (maps|dora) read by procal-boot to
+#                                pick which app to pull (one generic AMI serves both)
+#   /etc/procal/${app}.env     — the app's runtime environment
+#   /etc/alloy/endpoints.env   — observability endpoints for the alloy agent
+#
+# Staging instances boot stock Ubuntu and are CONFIGURED by the Ansible push
+# (base/alloy/<app>/deploy roles over SSM); this user_data only seeds the
+# env-specific files so they exist before/independently of the first push.
+# Prod instances boot the baked AMI and additionally trigger procal-boot.service.
+set -euo pipefail
+
+install -d -m 0755 /opt/procal
+install -d -m 0755 /etc/procal
+install -d -m 0755 /etc/alloy
+
+printf '%s\n' "${env}" >/opt/procal/env
+printf '%s\n' "${app}" >/opt/procal/app
+
+cat >/etc/procal/${app}.env <<'PROCAL_ENV'
+${app_env}
+PROCAL_ENV
+chmod 0644 /etc/procal/${app}.env
+
+cat >/etc/alloy/endpoints.env <<'ALLOY_ENV'
+ENV=${env}
+APP=${app}
+LOKI_URL=${loki_url}
+MIMIR_URL=${mimir_url}
+ALLOY_ENV
+chmod 0644 /etc/alloy/endpoints.env
+
+%{ if start_boot_service ~}
+# Baked AMI: pull the current release for this env and (re)start the service.
+systemctl daemon-reload || true
+systemctl enable --now procal-boot.service || true
+%{ endif ~}

@@ -7,6 +7,7 @@ databases = {
   rds = {
     instance_class          = "db.t4g.small"
     allocated_storage       = 30
+    db_name                 = "dora"
     deletion_protection     = false
     skip_final_snapshot     = false
     apply_immediately       = false

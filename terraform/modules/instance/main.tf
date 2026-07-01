@@ -1,6 +1,6 @@
 locals {
   name = "${var.name_prefix}-${var.service}-ec2"
-  tags = { Name = local.name }
+  tags = merge({ Name = local.name }, var.tags)
 }
 
 data "aws_ami" "ubuntu" {

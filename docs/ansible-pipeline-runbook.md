@@ -1,0 +1,186 @@
+# Ansible / Packer deploy runbook
+
+Operator guide for deploying the procal apps (`maps`, `dora`) with Ansible +
+Packer. Read this before running a deploy. For the why behind the design, see
+[`docs/superpowers/specs/2026-06-27-ansible-pipeline-redesign-design.md`](superpowers/specs/2026-06-27-ansible-pipeline-redesign-design.md)
+and the plan
+[`docs/superpowers/plans/2026-06-27-ansible-pipeline-redesign.md`](superpowers/plans/2026-06-27-ansible-pipeline-redesign.md).
+
+> `boots` is **not** in this model — it's a Lambda (`modules/boots`), deployed by
+> Terraform. This runbook is only about the `maps` / `dora` EC2 apps.
+
+## Deploy model in one paragraph
+
+The Ansible roles (`base`, `nginx`, `alloy`, `maps`, `dora`, `deploy`) are
+connection-agnostic and consumed **two ways**:
+
+- **Staging** runs a stock Ubuntu 22.04 AMI. The **full** playbook
+  (`playbooks/site.yml`) is **pushed live** over the `community.aws.aws_ssm`
+  connection — it provisions the box *and* deploys the app, including the
+  staging-only nginx TLS reverse proxy.
+- **Prod** ASG instances boot a **Packer-baked** `group5-procal-app` AMI (same
+  provision roles via `playbooks/bake.yml`, **no nginx** — the ALB fronts prod).
+  The app itself is **not** baked in; a fresh instance pulls it at boot, and
+  fleet redeploys are pushed with `playbooks/deploy.yml` over `aws_ssm`.
+
+## Where the pipelines run
+
+| Pipeline | Runner | Image |
+| --- | --- | --- |
+| `staging-deploy` | **default Bitbucket cloud runner** | `python:3.12-slim` |
+| `prod-bake` | default Bitbucket cloud runner | `alpine:3.20` |
+| `prod-deploy` | **default Bitbucket cloud runner** | `python:3.12-slim` |
+
+The Ansible push pipelines (`staging-deploy`, `prod-deploy`) run on the
+**default cloud runner, NOT the in-VPC `procalvpc` self-hosted runner.** The
+`community.aws.aws_ssm` connection reaches instances through the **SSM API plus
+the instance's own outbound SSM agent** — there is no inbound network path into
+the VPC, so the runner needs no VPC reachability. (`procalvpc` exists only for
+SonarQube's private `$SONAR_HOST_URL`; nothing here needs it.) The cloud runner
+ships no AWS CLI or session-manager-plugin, so each step installs
+`ansible-core`, `boto3`, `awscli`, and the SSM plugin before running.
+
+## Auth
+
+All four pipelines authenticate via **Bitbucket OIDC → `learner-atlantis-role`**
+(`arn:aws:iam::092201262369:role/learner-atlantis-role`, region
+`ap-southeast-3`). This is the mentor-owned role with Route 53 access and no
+permissions boundary — do not edit it.
+
+## The artifact + version contract
+
+| Thing | Value |
+| --- | --- |
+| App artifact | `s3://group5-procal-artifacts/<app>/<sha>.tar.gz` |
+| Version pointer | SSM Parameter `/group5-procal/<env>/<app>/current-sha` |
+| `<app>` | `maps` or `dora` |
+| `<env>` | `staging` or `prod` |
+| App ports | maps `5173`, dora `8000` |
+
+The **app repos** build and publish the `<app>/<sha>.tar.gz` tarball to the
+artifacts bucket; this infra repo only consumes it. The flow:
+
+1. A deploy runs `pull-and-restart.sh <app> <sha>` on the host, which downloads
+   `s3://group5-procal-artifacts/<app>/<sha>.tar.gz`, unpacks it to
+   `/opt/procal/<app>/releases/<sha>`, runs the optional
+   `/opt/procal/hooks/<app>.sh` hook (e.g. dora's alembic migration), flips the
+   `/opt/procal/<app>/current` symlink, **writes the SSM `current-sha`
+   pointer**, then `systemctl restart <app>.service`.
+2. A **fresh ASG instance reads that same `current-sha` pointer at boot** via
+   `procal-boot.service` (a oneshot unit baked into the AMI) and self-deploys
+   the current release — so a new prod node comes up already running the latest
+   shipped SHA without anyone pushing to it.
+
+The same `group5-procal-artifacts` bucket also serves as the `aws_ssm`
+connection's file-transfer bucket (`ansible_aws_ssm_bucket_name` in
+`ansible/group_vars/all.yml`).
+
+## Dynamic inventory convention
+
+Inventory is `amazon.aws.aws_ec2` (`ansible/inventory/aws_ec2.yml`): it discovers
+running instances tagged `project=procal` and builds keyed groups from tags —
+`env_<env>` (e.g. `env_staging`, `env_prod`) and `svc_<service>` (e.g.
+`svc_maps`, `svc_dora`). The host's `instance_id` becomes
+`ansible_aws_ssm_instance_id` for the SSM connection.
+
+**Always scope a run with `--limit`:** `--limit env_staging` for a staging push,
+`--limit env_prod` for a prod fleet deploy. The role gating in `site.yml`
+(`maps`/`dora` only on hosts tagged with that service; `nginx` only when
+`env == "staging"`) keys off the same instance tags.
+
+## Staging nginx: self-signed cert + iOS ATS
+
+Staging has **no ALB**, and the iOS app hits dora directly. **iOS App Transport
+Security refuses plain HTTP**, so the `nginx` role terminates TLS on `:443` and
+proxies to the local app port — but **Let's Encrypt cannot issue** for
+`*.private.devopsinstitute.id` (DNS-01 validates over *public* DNS, and that's a
+**private** Route 53 zone — NXDOMAIN to LE's resolvers). So staging nginx uses a
+**self-signed cert**; the iOS app must **trust that cert / add an ATS
+exception** for the staging host. Prod is unaffected — it uses the ALB's real
+ACM cert, and the `nginx` role is skipped on prod (`when: env == "staging"`).
+
+---
+
+## Running each pipeline
+
+All three are **custom** pipelines (Bitbucket UI → Pipelines → Run pipeline →
+pick the branch). `staging-deploy` and `prod-bake` run automatically when
+triggered; `prod-deploy` has an extra **manual** gate inside it.
+
+### 1. `staging-deploy` — provision + deploy staging (Ansible push)
+
+**When:** to provision a new/changed staging box, or to roll staging to a new
+app SHA. Runs the **full** `site.yml` (base, nginx, alloy, the matching app
+role, deploy) live against staging over `aws_ssm`.
+
+**What it does:**
+
+```
+ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit env_staging
+```
+
+**Operator steps:** ensure the app's `<sha>.tar.gz` is already in
+`s3://group5-procal-artifacts/<app>/`, then run the `staging-deploy` custom
+pipeline. To deploy a specific SHA, set the matching `current-sha` (or pass the
+app's deploy var) before/as part of the run.
+
+### 2. `prod-bake` — build the `group5-procal-app` AMI (Packer)
+
+**When:** the **provision** layer changed (base/alloy/maps/dora roles, OS
+packages, systemd units, the boot self-deploy unit) — i.e. anything that should
+be baked into the prod ASG's golden image. **Not** needed for an app-only code
+change (that's `prod-deploy`).
+
+**What it does:** Packer launches a stock Ubuntu 22.04 instance, runs
+`playbooks/bake.yml` (base + alloy + maps + dora, **no nginx, no deploy**), and
+registers an AMI named `group5-procal-app-<git_sha>`:
+
+```
+cd packer && packer init app.pkr.hcl \
+  && packer build -var "git_sha=${BITBUCKET_COMMIT:0:7}" app.pkr.hcl
+```
+
+**After baking:** point the prod ASG launch template at the new AMI via the
+Terraform service-asg / prod env config, then `apply-prod`. New instances boot
+the baked platform and self-deploy the current app SHA via `procal-boot.service`.
+
+### 3. `prod-deploy` — deploy prod app (Ansible deploy-only push, MANUAL)
+
+**When:** to roll the running prod fleet to a new app SHA **without** rebaking.
+Runs only the `deploy` role (`playbooks/deploy.yml`) over `aws_ssm`. This
+pipeline has an explicit **manual trigger** — triggering it is the approval.
+
+**What it does:**
+
+```
+ansible-playbook -i inventory/aws_ec2.yml playbooks/deploy.yml --limit env_prod
+```
+
+This pulls the artifact on each prod host, runs hooks, flips the symlink,
+restarts the service, and **bumps the `/group5-procal/prod/<app>/current-sha`
+pointer** so any instance that scales in afterward boots the same SHA.
+
+**Operator steps:** confirm the target `<app>/<sha>.tar.gz` exists in the
+artifacts bucket, run the `prod-deploy` custom pipeline, then approve the manual
+step.
+
+## Typical scenarios
+
+| You want to… | Pipeline(s) |
+| --- | --- |
+| Ship an app code change to staging | `staging-deploy` |
+| Ship an app code change to prod (fleet already on the baked AMI) | `prod-deploy` (manual) |
+| Change OS packages / provision roles for prod | `prod-bake`, then repoint the ASG AMI + `apply-prod` |
+| Stand up / re-provision a staging box from scratch | `staging-deploy` (runs the full `site.yml`) |
+
+## Quick reference
+
+- Playbooks: `ansible/playbooks/site.yml` (staging full), `bake.yml` (Packer
+  provision), `deploy.yml` (deploy-only push).
+- Connection + transfer bucket: `ansible/group_vars/all.yml`.
+- Inventory: `ansible/inventory/aws_ec2.yml` (groups `env_*`, `svc_*`).
+- Deploy mechanics: `ansible/roles/deploy/` (`pull-and-restart.sh`,
+  `procal-boot.service.j2`).
+- Packer source: `packer/app.pkr.hcl`.
+- Pipelines: `bitbucket-pipelines.yml` (`custom:` → `staging-deploy`,
+  `prod-bake`, `prod-deploy`).

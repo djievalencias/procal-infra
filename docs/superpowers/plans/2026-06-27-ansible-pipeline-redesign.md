@@ -6,11 +6,11 @@
 
 **Architecture:** Roles `base/nginx/alloy/maps/dora/deploy` are connection-agnostic. Staging (stock AMI, no ALB) runs the full playbook over the `community.aws.aws_ssm` connection against an `aws_ec2` dynamic inventory; nginx fronts it with self-signed TLS (iOS ATS needs HTTPS; Let's Encrypt can't validate the private zone). Prod ASGs boot a Packer-baked platform AMI (same provision roles, no nginx); the app is pulled at boot from S3 and pushed via `aws_ssm` for fleet deploys. boots is a Lambda — out of scope.
 
-**Tech Stack:** Ansible (collections `amazon.aws`, `community.aws`), AWS SSM (connection + agent), Packer (amazon-ebs + ansible provisioner), Bitbucket Pipelines (custom, OIDC, in-VPC `procalvpc` runner), Terraform.
+**Tech Stack:** Ansible (collections `amazon.aws`, `community.aws`), AWS SSM (connection + agent), Packer (amazon-ebs + ansible provisioner), Bitbucket Pipelines (custom, OIDC; the Ansible push/deploy pipelines run on the **default cloud runner** since `aws_ssm` needs no VPC reachability), Terraform.
 
 ## Global Constraints
 
-- **Account/region:** `092201262369` / `ap-southeast-3`. Pipelines: OIDC → `arn:aws:iam::092201262369:role/learner-atlantis-role`, run on the self-hosted runner `runs-on: [self.hosted, linux, procalvpc]`.
+- **Account/region:** `092201262369` / `ap-southeast-3`. Pipelines: OIDC → `arn:aws:iam::092201262369:role/learner-atlantis-role`. The Ansible push/deploy pipelines run on the **default Bitbucket cloud runner** (`image: python:3.12-slim`) — the `aws_ssm` connection reaches instances via the SSM API + the instance agent, so no in-VPC runner is needed; the `procalvpc` self-hosted runner is only for steps that hit a private VPC address (e.g. SonarQube's `$SONAR_HOST_URL`).
 - **Connection = `community.aws.aws_ssm`** — no SSH/keys/port 22. Hosts addressed by instance id.
 - **Artifact contract:** `s3://group5-procal-artifacts/<app>/<sha>.tar.gz`; current version pointer `SSM /group5-procal/<env>/<app>/current-sha`.
 - **Apps:** maps = Next.js standalone `node server.js` :5173 · dora = FastAPI `uvicorn app.main:app` :8000 `/health`, runs `alembic upgrade head` before restart. boots = Lambda (excluded).
@@ -545,7 +545,7 @@ git add ansible/roles/alloy && git commit -m "feat(ansible): alloy role — ship
 **Files:** `bitbucket-pipelines.yml` (add `custom: staging-deploy`).
 
 **Interfaces:**
-- Consumes: all roles + `site.yml`; OIDC → `learner-atlantis-role`; the `procalvpc` runner.
+- Consumes: all roles + `site.yml`; OIDC → `learner-atlantis-role`; the **default cloud runner** (`aws_ssm` needs no VPC reachability).
 - Produces: a manual pipeline that runs the full playbook over `aws_ssm` against `env=staging`.
 
 - [ ] **Step 1: Add to `pipelines.custom`**
@@ -553,14 +553,19 @@ git add ansible/roles/alloy && git commit -m "feat(ansible): alloy role — ship
     staging-deploy:
       - step:
           name: ansible provision + deploy (staging, via SSM)
-          runs-on: [self.hosted, linux, procalvpc]
+          # Default Bitbucket cloud runner — aws_ssm reaches instances via the SSM
+          # API + the instance agent, so no in-VPC runner is needed. The cloud
+          # runner lacks the AWS CLI / session-manager-plugin, so we install them.
+          image: python:3.12-slim
           oidc: true
           script:
             - export AWS_REGION=ap-southeast-3
             - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
             - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
-            - pip install --quiet ansible boto3
+            - apt-get update && apt-get install -y --no-install-recommends curl unzip
+            - curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o /tmp/smp.deb && dpkg -i /tmp/smp.deb
+            - pip install --quiet ansible-core boto3 awscli
             - cd ansible && ansible-galaxy collection install -r requirements.yml
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit env_staging
 ```
@@ -651,7 +656,10 @@ git add packer bitbucket-pipelines.yml && git commit -m "feat(packer): prod app 
     prod-deploy:
       - step:
           name: ansible deploy (prod, via SSM) — manual
-          runs-on: [self.hosted, linux, procalvpc]
+          # Default Bitbucket cloud runner — aws_ssm reaches instances via the SSM
+          # API + the instance agent, so no in-VPC runner is needed. The cloud
+          # runner lacks the AWS CLI / session-manager-plugin, so we install them.
+          image: python:3.12-slim
           oidc: true
           trigger: manual
           script:
@@ -659,7 +667,9 @@ git add packer bitbucket-pipelines.yml && git commit -m "feat(packer): prod app 
             - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
             - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
-            - pip install --quiet ansible boto3
+            - apt-get update && apt-get install -y --no-install-recommends curl unzip
+            - curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o /tmp/smp.deb && dpkg -i /tmp/smp.deb
+            - pip install --quiet ansible-core boto3 awscli
             - cd ansible && ansible-galaxy collection install -r requirements.yml
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/deploy.yml --limit env_prod
 ```

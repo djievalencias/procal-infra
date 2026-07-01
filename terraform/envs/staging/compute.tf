@@ -8,6 +8,8 @@ module "maps_ec2" {
   security_group_ids          = [data.terraform_remote_state.shared.outputs.sg_staging_maps_id]
   instance_profile_name       = module.iam_maps.instance_profile_name
   associate_public_ip_address = false
+  tags                        = local.app_tags["maps"]
+  user_data                   = local.maps_user_data
 }
 
 module "dora_ec2" {
@@ -20,6 +22,8 @@ module "dora_ec2" {
   security_group_ids          = [data.terraform_remote_state.shared.outputs.sg_staging_dora_id]
   instance_profile_name       = module.iam_dora.instance_profile_name
   associate_public_ip_address = false
+  tags                        = local.app_tags["dora"]
+  user_data                   = local.dora_user_data
 }
 
 #

@@ -1,2 +1,6 @@
 ---
-deploy_app: "{{ service }}"
+# The app a fresh instance deploys (maps|dora) is resolved AT BOOT from the
+# /opt/procal/app marker that Terraform user_data seeds — NOT baked in. One
+# generic prod AMI carries both service units; each instance self-identifies
+# from its own marker. procal-boot.service reads it directly, so this role
+# needs no service/deploy_app variable (bake.yml sets neither).

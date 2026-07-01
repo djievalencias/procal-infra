@@ -6,17 +6,20 @@ module "data" {
   databases          = var.databases
 }
 
-# DB master credentials → the dora service secret (modules/secrets owns the
-# container). The master password isn't RDS/KMS-managed, so it's stored here for
-# the app to read; dora's instance role already has read access to this secret.
+# JWT signing key for dora — generated once, lives in Terraform state (encrypted
+# in S3). Taint to rotate. The app reads it from the secret via SECRET_NAME.
+resource "random_password" "dora_jwt" {
+  length  = 64
+  special = false
+}
+
+# The dora service secret (modules/secrets owns the container). Option A: dora
+# connects as the RDS master user, so the app needs only the DB password + JWT
+# secret here — DB_USER / RDS_HOST / DB_NAME come from dora.env (see app.tf).
 resource "aws_secretsmanager_secret_version" "dora_db" {
   secret_id = module.secrets.secret_arns["dora"]
   secret_string = jsonencode({
-    username = module.data.master_usernames["rds"]
-    password = module.data.master_passwords["rds"]
-    host     = module.data.db_hosts["rds"]
-    port     = module.data.db_ports["rds"]
-    engine   = "postgres"
-    dbname   = "postgres"
+    DB_PASSWORD = module.data.master_passwords["rds"]
+    JWT_SECRET  = random_password.dora_jwt.result
   })
 }

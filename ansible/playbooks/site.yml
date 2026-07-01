@@ -12,3 +12,4 @@
   vars:
     env: "{{ tags.env | default('staging') }}"
     service: "{{ tags.service | default('') }}"
+    procal_deploy: true # push path: provision AND deploy (bake.yml leaves this unset)

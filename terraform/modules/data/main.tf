@@ -57,6 +57,11 @@ resource "aws_db_instance" "this" {
   manage_master_user_password = var.manage_master_user_password ? true : null
   password                    = var.manage_master_user_password ? null : random_password.this[each.key].result
 
+  # Optional application database created at instance creation (null = none, RDS
+  # keeps only the built-in postgres db). Changing this on a live instance forces
+  # a replace — safe here since instances are created fresh.
+  db_name = each.value.db_name
+
   backup_retention_period   = each.value.backup_retention_period
   deletion_protection       = each.value.deletion_protection
   skip_final_snapshot       = each.value.skip_final_snapshot

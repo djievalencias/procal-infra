@@ -145,3 +145,46 @@ run "asg_registers_into_target_group" {
     error_message = "ASG must register instances into its target group."
   }
 }
+
+# Default (use_baked_ami = false): launch template uses the stock Ubuntu AMI.
+run "defaults_to_stock_ubuntu_ami" {
+  command = apply
+
+  assert {
+    condition     = aws_launch_template.this.image_id == data.aws_ami.ubuntu.id
+    error_message = "with use_baked_ami=false the launch template must use the stock Ubuntu AMI."
+  }
+}
+
+# Explicit app_ami_id override wins regardless of use_baked_ami.
+run "app_ami_id_override_wins" {
+  command = apply
+
+  variables {
+    use_baked_ami = true
+    app_ami_id    = "ami-00000000000000abc"
+  }
+
+  assert {
+    condition     = aws_launch_template.this.image_id == "ami-00000000000000abc"
+    error_message = "an explicit app_ami_id must override AMI discovery."
+  }
+}
+
+# App tags propagate to launched instances (LT tag_specifications + ASG tag).
+run "app_tags_propagate_to_instances" {
+  command = apply
+
+  variables {
+    tags = { project = "procal", service = "maps", env = "prod" }
+  }
+
+  assert {
+    condition     = one([for ts in aws_launch_template.this.tag_specifications : ts if ts.resource_type == "instance"]).tags["project"] == "procal"
+    error_message = "launch template instance tag_specifications must carry the project tag."
+  }
+  assert {
+    condition     = contains([for t in aws_autoscaling_group.this.tag : t.key if t.propagate_at_launch], "service")
+    error_message = "the ASG must propagate the service tag to launched instances."
+  }
+}

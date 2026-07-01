@@ -21,6 +21,7 @@ variable "databases" {
     engine_version          = optional(string, "16")
     multi_az                = optional(bool, false)
     master_username         = optional(string, "procal")
+    db_name                 = optional(string)
     backup_retention_period = optional(number, 7)
     deletion_protection     = optional(bool, false)
     skip_final_snapshot     = optional(bool, true)

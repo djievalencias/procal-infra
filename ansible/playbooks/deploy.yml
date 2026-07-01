@@ -6,3 +6,4 @@
   vars:
     env: "{{ tags.env }}"
     service: "{{ tags.service }}"
+    procal_deploy: true # push path: pull+restart the current release (bake.yml leaves this unset)

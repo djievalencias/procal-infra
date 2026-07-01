@@ -52,3 +52,9 @@ variable "user_data" {
 variable "associate_public_ip_address" {
   type = bool
 }
+
+variable "tags" {
+  description = "Extra tags merged onto the instance. App callers set the lowercase inventory/SSM-targeting keys (project/service/env); other callers leave it empty (no-op)."
+  type        = map(string)
+  default     = {}
+}
