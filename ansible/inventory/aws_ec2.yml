@@ -2,12 +2,12 @@
 plugin: amazon.aws.aws_ec2
 regions: [ap-southeast-3]
 filters:
-  tag:project: procal
+  tag:Project: procal
   instance-state-name: [running]
 keyed_groups:
   - key: tags.service
     prefix: svc
-  - key: tags.env
+  - key: tags.Environment
     prefix: env
 hostnames:
   - instance-id
