@@ -6,7 +6,9 @@
   ansible.builtin.file: { path: /opt/procal/hooks, state: directory, mode: "0755" }
 
 - name: Record env marker
-  ansible.builtin.copy: { content: "{{ env }}\n", dest: /opt/procal/env, mode: "0644" }
+  # Defaulted so a Packer bake (bake.yml sets no env/tags) doesn't fail on an
+  # undefined var; the real env is (re)written by Terraform user_data at boot.
+  ansible.builtin.copy: { content: "{{ env | default('unknown') }}\n", dest: /opt/procal/env, mode: "0644" }
 
 - name: Install boot self-deploy unit
   ansible.builtin.template: { src: procal-boot.service.j2, dest: /etc/systemd/system/procal-boot.service, mode: "0644" }
