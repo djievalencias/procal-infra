@@ -1,0 +1,7 @@
+---
+# App-layer vars consumed by roles on BOTH paths — the aws_ssm push (site.yml /
+# deploy.yml) AND the Packer bake (bake.yml). Adjacent to the playbooks so it
+# loads for all three regardless of which inventory is in play. Connection config
+# for the push lives in inventory/group_vars/all.yml (must not reach the bake).
+app_ports: { maps: 5173, dora: 8000 }
+artifacts_bucket: group5-procal-artifacts
