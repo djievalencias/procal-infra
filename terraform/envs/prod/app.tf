@@ -48,6 +48,10 @@ locals {
     "SQS_QUEUE_URL=${module.events.queue_urls["boots-notifications"]}",
     "SNS_TOPIC_ARN=${module.events.topic_arn}",
     "OUTBOX_POLL_INTERVAL=5.0",
+    # Protected self-healing admin: this user is (re)elevated to admin on every
+    # dora startup and can't be demoted/deleted via the API. Must be a real login
+    # email — the app only elevates an existing user, it never creates one.
+    "BOOTSTRAP_ADMIN_EMAIL=dedrick26@dev1.idserve.net",
   ])
 
   maps_user_data = templatefile("${path.module}/templates/app-user-data.sh.tftpl", {
