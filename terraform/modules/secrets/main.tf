@@ -1,7 +1,8 @@
 resource "aws_secretsmanager_secret" "this" {
-  for_each    = var.secrets
-  name        = "${var.name_prefix}-${each.key}-sm"
-  description = each.value.description
+  for_each                = var.secrets
+  name                    = "${var.name_prefix}-${each.key}-sm"
+  recovery_window_in_days = each.value.recovery_window_in_days
+  description             = each.value.description
   tags = merge(var.tags, {
     Name = "${var.name_prefix}-${each.key}-sm"
   })
