@@ -33,7 +33,11 @@ locals {
     "APP_ENV=${var.env}",
     "MAPS_URL=https://group5-procal.devopsinstitute.id",
     "RDS_HOST=${module.data.db_hosts["rds"]}",
-    "RDS_SECRET_ARN=${module.secrets.secret_arns["dora"]}",
+    # Option A: dora connects as the RDS master user (no dedicated dora role).
+    "DB_USER=${module.data.master_usernames["rds"]}",
+    # Point the app at OUR secret (group5-procal-<env>-dora-sm), overriding its
+    # mentor-secret default. GetSecretValue accepts an ARN as the SecretId.
+    "SECRET_NAME=${module.secrets.secret_arns["dora"]}",
     # Empty = dora connects without client-side TLS verification (avoids the
     # FileNotFoundError crash when the CA path is absent). To enable verify-full,
     # bake the public RDS global-bundle.pem into the AMI and set this to its path.
