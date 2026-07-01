@@ -7,6 +7,7 @@ databases = {
   rds = {
     instance_class    = "db.t4g.micro"
     allocated_storage = 20
+    db_name           = "dora"
   }
 }
 
