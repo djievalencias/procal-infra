@@ -1,4 +1,43 @@
 ---
-- name: placeholder (maps role — implemented by another workstream)
-  ansible.builtin.debug:
-    msg: "stub — real implementation pending"
+- name: Ensure apt keyrings directory exists
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Add NodeSource signing key
+  ansible.builtin.get_url:
+    url: https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
+    dest: /etc/apt/keyrings/nodesource.asc
+    mode: "0644"
+
+- name: Add NodeSource repo (Node {{ maps_node_major }})
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/nodesource.asc] https://deb.nodesource.com/node_{{ maps_node_major }}.x nodistro main"
+    filename: nodesource
+    state: present
+
+- name: Install Node.js from NodeSource
+  ansible.builtin.apt:
+    name: nodejs
+    state: present
+    update_cache: true
+
+- name: Ensure the maps service user exists
+  ansible.builtin.user:
+    name: "{{ maps_user }}"
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Install the maps systemd unit
+  ansible.builtin.template:
+    src: "{{ maps_service_name }}.j2"
+    dest: "/etc/systemd/system/{{ maps_service_name }}"
+    mode: "0644"
+
+- name: Enable maps service
+  ansible.builtin.systemd:
+    name: "{{ maps_service_name }}"
+    enabled: true
+    daemon_reload: true

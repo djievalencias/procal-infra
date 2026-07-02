@@ -1,0 +1,15 @@
+[Unit]
+Description=procal maps (Next.js standalone)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User={{ maps_user }}
+WorkingDirectory={{ maps_dir }}
+EnvironmentFile={{ maps_dir }}/.env
+ExecStart=/usr/bin/node {{ maps_dir }}/server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
