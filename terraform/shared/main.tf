@@ -14,15 +14,34 @@ module "network" {
   atlantis_bitbucket_ip_cidrs = var.atlantis_bitbucket_ip_cidrs
 }
 
-# Hosted zones + ACM cert: referenced, not created.
+# Hosted zones + ACM cert: referenced, not created — EXCEPT procal (below).
 data "aws_route53_zone" "public" {
   name         = "devopsinstitute.id"
   private_zone = false
 }
 
-data "aws_route53_zone" "procal" {
-  name         = "procal.devopsinstitute.id"
-  private_zone = false
+# procal.devopsinstitute.id was deleted out-of-band (2026-07: the shared plan
+# started failing "no matching Hosted Zone found"; the parent zone still held
+# the orphaned NS delegation). Recreated as a MANAGED resource so a future
+# deletion shows up as drift in `terraform plan` instead of breaking the data
+# source. Applied via the pipeline (learner-atlantis-role has Route 53 write;
+# the local SSO identity is read-only).
+resource "aws_route53_zone" "procal" {
+  name    = "procal.devopsinstitute.id"
+  comment = "group5 procal public zone (restored after out-of-band deletion)"
+  tags    = { Name = "procal.devopsinstitute.id" }
+}
+
+# Re-point the parent's NS delegation at the recreated zone's NEW name servers.
+# allow_overwrite adopts the stale record left behind by the deletion (it still
+# lists the dead zone's name servers — public DNS is broken until this applies).
+resource "aws_route53_record" "procal_ns" {
+  zone_id         = data.aws_route53_zone.public.zone_id
+  name            = "procal.devopsinstitute.id"
+  type            = "NS"
+  ttl             = 300
+  records         = aws_route53_zone.procal.name_servers
+  allow_overwrite = true
 }
 
 data "aws_route53_zone" "private" {

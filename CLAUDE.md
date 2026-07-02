@@ -105,8 +105,11 @@ locking, no DynamoDB).
   (`10.8.0.0/24`) is the **OpenVPN client CIDR**, not a single host. The OpenVPN
   install + the client-CIDR→ENI routes on the private route tables are **deferred**
   (do them over `aws ssm start-session`).
-- Route 53 zones (`devopsinstitute.id`, `procal.devopsinstitute.id`,
-  `private.devopsinstitute.id`) are **referenced (data sources), never created.**
+- Route 53 zones `devopsinstitute.id` and `private.devopsinstitute.id` are
+  **referenced (data sources), never created.** Exception: `procal.devopsinstitute.id`
+  was deleted out-of-band (2026-07) and is now **managed by `shared/main.tf`**
+  (zone + parent NS delegation), so a future deletion surfaces as plan drift
+  instead of a broken data source.
 - The prod ALB **ACM certs ARE created** (with DNS validation) by `modules/acm-cert`
   in `envs/prod/edge.tf` — the maps cert (`group5-procal.*` + `-api` SAN) and the
   intalb cert. This replaced the old "reference the existing cert" data source that
