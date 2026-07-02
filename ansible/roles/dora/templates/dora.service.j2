@@ -2,6 +2,14 @@
 Description=procal dora (FastAPI)
 After=network-online.target
 Wants=network-online.target
+# Only start when a release is actually deployed. The prod AMI is generic (both
+# maps+dora units baked & enabled); without this guard the "other" service
+# crash-loops on the missing EnvironmentFile every RestartSec on every instance.
+# A failed condition is NOT a failure: the unit sits inactive, no restart churn.
+# pull-and-restart.sh creates this symlink then restarts us, so the right app
+# passes the condition exactly when it becomes deployable. (maps.service needs
+# the same guard on /opt/procal/maps/current when its unit lands.)
+ConditionPathExists={{ dora_release_dir }}
 
 [Service]
 WorkingDirectory={{ dora_release_dir }}
