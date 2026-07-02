@@ -1,0 +1,25 @@
+---
+argument_specs:
+  main:
+    short_description: Install the Node runtime and systemd unit for the maps app.
+    description:
+      - Provisions the maps (Next.js standalone) runtime — Node from NodeSource plus a
+        systemd unit enabled for boot. The app artifact and its .env are delivered
+        separately by the deploy role; this role does not fetch or start the app.
+    options:
+      maps_node_major:
+        type: int
+        default: 20
+        description: Node.js major version to install from NodeSource.
+      maps_dir:
+        type: str
+        default: /opt/procal/maps/current
+        description: The current-release symlink the unit runs from (managed by the deploy role).
+      maps_user:
+        type: str
+        default: procal
+        description: Service account the maps unit runs as.
+      maps_service_name:
+        type: str
+        default: maps.service
+        description: Name of the systemd unit file to install.
