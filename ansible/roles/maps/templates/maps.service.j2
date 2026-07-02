@@ -2,6 +2,11 @@
 Description=procal maps (Next.js standalone)
 After=network-online.target
 Wants=network-online.target
+# Only start when a release is actually deployed — same guard as dora.service.
+# The prod AMI is generic (both app units baked & enabled); without this the
+# "other" service crash-loops on its missing EnvironmentFile on every instance.
+# A failed condition is NOT a failure: the unit sits inactive, no restart churn.
+ConditionPathExists={{ maps_dir }}
 
 [Service]
 User={{ maps_user }}
