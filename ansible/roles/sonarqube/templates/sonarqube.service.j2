@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+[Unit]
+Description=SonarQube code-quality server
+After=network-online.target sonarqube-prepare-data.service
+Wants=network-online.target
+Requires=sonarqube-prepare-data.service
+
+[Service]
+Type=simple
+User={{ sonarqube_user }}
+Group={{ sonarqube_group }}
+ExecStart={{ sonarqube_home }}/bin/linux-x86-64/sonar.sh console
+Restart=always
+RestartSec=15
+LimitNOFILE=131072
+LimitNPROC=8192
+
+[Install]
+WantedBy=multi-user.target

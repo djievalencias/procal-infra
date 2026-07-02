@@ -1,0 +1,30 @@
+# {{ ansible_managed }}
+#!/usr/bin/env bash
+set -euo pipefail
+
+DATA_DIR="{{ sonarqube_data_dir }}"
+OWNER="{{ sonarqube_user }}"
+GROUP="{{ sonarqube_group }}"
+
+dev=""
+for cand in {{ sonarqube_data_device }} /dev/xvdf /dev/nvme1n1; do
+  if [ -b "$cand" ]; then dev="$(readlink -f "$cand")"; break; fi
+done
+if [ -z "$dev" ]; then
+  echo "no data device found (looked for {{ sonarqube_data_device }}, /dev/xvdf, /dev/nvme1n1)" >&2
+  exit 1
+fi
+
+if ! blkid "$dev" >/dev/null 2>&1; then
+  mkfs.xfs "$dev"
+fi
+
+mkdir -p "$DATA_DIR"
+mountpoint -q "$DATA_DIR" || mount "$dev" "$DATA_DIR"
+
+uuid="$(blkid -s UUID -o value "$dev")"
+if ! grep -q "$uuid" /etc/fstab; then
+  echo "UUID=$uuid $DATA_DIR xfs defaults,nofail 0 2" >> /etc/fstab
+fi
+
+chown -R "$OWNER:$GROUP" "$DATA_DIR"

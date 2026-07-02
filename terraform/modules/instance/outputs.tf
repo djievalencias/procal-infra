@@ -17,3 +17,8 @@ output "name" {
   value       = local.name
   description = "Full instance name."
 }
+
+output "availability_zone" {
+  value       = aws_instance.this.availability_zone
+  description = "Availability zone of the instance."
+}

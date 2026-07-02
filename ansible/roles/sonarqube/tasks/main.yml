@@ -1,0 +1,120 @@
+---
+- name: Install Java 17 and unzip on Debian/Ubuntu
+  apt:
+    name:
+      - openjdk-17-jre-headless
+      - unzip
+      - xfsprogs
+    state: present
+    update_cache: true
+
+- name: Create the SonarQube group
+  group:
+    name: "{{ sonarqube_group }}"
+    system: true
+
+- name: Create the SonarQube user
+  user:
+    name: "{{ sonarqube_user }}"
+    group: "{{ sonarqube_group }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ sonarqube_base }}"
+    create_home: false
+
+- name: Set kernel limits required by SonarQube
+  ansible.posix.sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    sysctl_set: true
+    state: present
+    reload: true
+  loop:
+    - { name: 'fs.file-max', value: "131072" }
+    - { name: 'vm.max_map_count', value: "524288" }
+
+- name: Raise ulimits for SonarQube user
+  copy:
+    dest: /etc/security/limits.d/sonarqube.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      {{ sonarqube_user }}   -   nofile   131072
+      {{ sonarqube_user }}   -   nproc    8192
+
+- name: Create SonarQube directories
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ sonarqube_user }}"
+    group: "{{ sonarqube_group }}"
+    mode: "0755"
+  loop:
+    - "{{ sonarqube_base }}"
+    - "{{ sonarqube_data_dir }}"
+    - "{{ sonarqube_temp_dir }}"
+
+- name: Install the data-volume prepare script
+  template:
+    src: sonarqube-prepare-data.sh.j2
+    dest: /usr/local/bin/sonarqube-prepare-data.sh
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Install the data-volume prepare oneshot
+  template:
+    src: sonarqube-prepare-data.service.j2
+    dest: /etc/systemd/system/sonarqube-prepare-data.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+
+- name: Download SonarQube
+  get_url:
+    url: "{{ sonarqube_download_url }}"
+    dest: "/tmp/sonarqube-{{ sonarqube_version }}.zip"
+    mode: "0644"
+
+- name: Unzip SonarQube
+  unarchive:
+    src: "/tmp/sonarqube-{{ sonarqube_version }}.zip"
+    dest: "{{ sonarqube_base }}"
+    remote_src: true
+    owner: "{{ sonarqube_user }}"
+    group: "{{ sonarqube_group }}"
+    creates: "{{ sonarqube_base }}/sonarqube-{{ sonarqube_version }}"
+
+- name: Symlink the active SonarQube version
+  file:
+    src: "{{ sonarqube_base }}/sonarqube-{{ sonarqube_version }}"
+    dest: "{{ sonarqube_home }}"
+    state: link
+
+- name: Render sonar.properties
+  template:
+    src: sonar.properties.j2
+    dest: "{{ sonarqube_home }}/conf/sonar.properties"
+    owner: "{{ sonarqube_user }}"
+    group: "{{ sonarqube_group }}"
+    mode: "0640"
+
+- name: Install the SonarQube systemd service
+  template:
+    src: sonarqube.service.j2
+    dest: /etc/systemd/system/sonarqube.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+
+- name: Enable and start SonarQube
+  systemd:
+    name: sonarqube
+    enabled: true
+    state: started
+    daemon_reload: true
