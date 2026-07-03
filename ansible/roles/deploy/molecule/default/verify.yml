@@ -1,0 +1,54 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Stat pull-and-restart.sh
+      ansible.builtin.stat:
+        path: /opt/procal/pull-and-restart.sh
+      register: deploy_script
+
+    - name: Assert pull-and-restart.sh installed and executable
+      ansible.builtin.assert:
+        that:
+          - deploy_script.stat.exists
+          - deploy_script.stat.mode == '0755'
+
+    - name: Stat procal-boot unit file
+      ansible.builtin.stat:
+        path: /etc/systemd/system/procal-boot.service
+      register: deploy_unit
+
+    - name: Assert procal-boot unit installed
+      ansible.builtin.assert:
+        that: deploy_unit.stat.exists
+
+    - name: Gather service facts
+      ansible.builtin.service_facts:
+
+    - name: Assert procal-boot enabled
+      ansible.builtin.assert:
+        that: ansible_facts.services['procal-boot.service'].status == 'enabled'
+
+    - name: Assert procal-boot was not started (deploy trigger must have stayed off)
+      ansible.builtin.assert:
+        that: ansible_facts.services['procal-boot.service'].state != 'running'
+        fail_msg: "procal-boot ran during converge — the procal_deploy trigger fired in a hermetic test"
+
+    - name: Read the env marker
+      ansible.builtin.slurp:
+        src: /opt/procal/env
+      register: deploy_env
+
+    - name: Assert env marker content
+      ansible.builtin.assert:
+        that: (deploy_env.content | b64decode | trim) == 'test'
+
+    - name: Stat hooks dir
+      ansible.builtin.stat:
+        path: /opt/procal/hooks
+      register: deploy_hooks
+
+    - name: Assert hooks dir exists
+      ansible.builtin.assert:
+        that: deploy_hooks.stat.isdir | default(false)

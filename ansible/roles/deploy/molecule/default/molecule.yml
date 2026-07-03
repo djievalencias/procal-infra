@@ -1,0 +1,5 @@
+---
+# Driver/platforms/verifier come from the shared base config at the VCS root:
+# .config/molecule/config.yml (auto-discovered by molecule >= 26).
+scenario:
+  name: default

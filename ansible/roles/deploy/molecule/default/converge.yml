@@ -1,0 +1,11 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+  vars:
+    env: test
+    # procal_deploy deliberately UNSET: exercises the hermetic bake/install
+    # path only. The push-path trigger (restart procal-boot -> aws ssm/s3)
+    # must NOT fire in a container.
+  roles:
+    - deploy

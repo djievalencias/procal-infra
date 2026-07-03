@@ -1,4 +1,9 @@
 ---
+- name: Ensure /opt/procal exists
+  # base/user_data normally create this, but the role must be self-contained —
+  # deploy.yml (prod-deploy) runs it standalone. Caught by molecule.
+  ansible.builtin.file: { path: /opt/procal, state: directory, mode: "0755" }
+
 - name: Install pull-and-restart.sh
   ansible.builtin.copy: { src: pull-and-restart.sh, dest: /opt/procal/pull-and-restart.sh, mode: "0755" }
 
