@@ -53,29 +53,31 @@
     dest: /usr/local/bin/sonar-scanner
     state: link
 
-- name: Create the runner directory
+- name: Create a runner directory per repo
   ansible.builtin.file:
-    path: "{{ bitbucket_runner_dir }}"
+    path: "{{ bitbucket_runner_dir }}/{{ item }}"
     state: directory
     owner: "{{ bitbucket_runner_user }}"
     group: "{{ bitbucket_runner_user }}"
     mode: "0755"
+  loop: "{{ bitbucket_runner_repos }}"
 
-- name: Install the registration wrapper (only if absent — it holds pasted credentials)
+- name: Install per-repo registration wrappers (only if absent — they hold pasted credentials)
   ansible.builtin.template:
     src: start-runner.sh.j2
-    dest: "{{ bitbucket_runner_dir }}/start-runner.sh"
+    dest: "{{ bitbucket_runner_dir }}/{{ item }}/start-runner.sh"
     owner: "{{ bitbucket_runner_user }}"
     group: "{{ bitbucket_runner_user }}"
     mode: "0700"
     force: false
+  loop: "{{ bitbucket_runner_repos }}"
 
-- name: Install the bitbucket-runner systemd unit
+- name: Install the bitbucket-runner@ template unit (one instance per repo)
   ansible.builtin.template:
     src: bitbucket-runner.service.j2
-    dest: /etc/systemd/system/bitbucket-runner.service
+    dest: /etc/systemd/system/bitbucket-runner@.service
     mode: "0644"
 
-- name: Reload systemd (unit is enabled manually after registration)
+- name: Reload systemd (instances are enabled manually after registration)
   ansible.builtin.systemd:
     daemon_reload: true

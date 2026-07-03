@@ -1,13 +1,15 @@
 # {{ ansible_managed }}
+# Template unit: one instance per registered repo runner —
+#   systemctl enable --now bitbucket-runner@dora bitbucket-runner@maps
 [Unit]
-Description=Bitbucket Pipelines self-hosted runner (procalvpc)
+Description=Bitbucket Pipelines self-hosted runner (%i, label procalvpc)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 User={{ bitbucket_runner_user }}
-WorkingDirectory={{ bitbucket_runner_dir }}
-ExecStart={{ bitbucket_runner_dir }}/start-runner.sh
+WorkingDirectory={{ bitbucket_runner_dir }}/%i
+ExecStart={{ bitbucket_runner_dir }}/%i/start-runner.sh
 Restart=always
 RestartSec=15
 

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # {{ ansible_managed }} — installed with force:false, so your edits are KEPT.
 #
-# REGISTRATION (one manual step, on purpose — the OAuth secret never enters
-# git/S3/chat):
-#   1. Bitbucket -> repo/workspace Settings -> Runners -> Add runner
-#      (Linux Shell, labels: self.hosted linux procalvpc).
-#   2. Run the DOWNLOAD command it shows, from {{ bitbucket_runner_dir }} (it fetches
-#      and unpacks the runner tarball here).
+# REGISTRATION for THIS repo's runner (one manual step, on purpose — the OAuth
+# secret never enters git/S3/chat):
+#   1. Bitbucket -> the matching repo -> Repository settings -> Runners ->
+#      Add runner (Linux Shell, labels: self.hosted linux procalvpc).
+#   2. Run the DOWNLOAD command it shows FROM THIS DIRECTORY (it fetches and
+#      unpacks the runner tarball here).
 #   3. Replace the placeholder line below with the START command it shows
-#      (the one with --accountUuid/--runnerUuid/--OAuthClientId/--OAuthClientSecret).
-#   4. sudo systemctl enable --now bitbucket-runner
+#      (--accountUuid/--repositoryUuid/--runnerUuid/--OAuthClientId/--OAuthClientSecret).
+#   4. sudo systemctl enable --now bitbucket-runner@<this-dir-name>
 set -euo pipefail
 cd "$(dirname "$0")"
 

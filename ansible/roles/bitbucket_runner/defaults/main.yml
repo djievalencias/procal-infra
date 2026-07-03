@@ -1,6 +1,10 @@
 ---
 bitbucket_runner_dir: /opt/bitbucket-runner
 bitbucket_runner_user: ubuntu
+# One runner PROCESS per app repo: repository-level runners are bound to a
+# single repo (registration embeds the repositoryUuid), so serving both repos
+# from this box means two registrations -> two processes (bitbucket-runner@<repo>).
+bitbucket_runner_repos: [dora, maps]
 # SonarJS needs Node >= 18 on the scanner host to analyze TS/JS (maps).
 bitbucket_runner_node_major: 20
 bitbucket_runner_scanner_version: 6.2.1.4610
