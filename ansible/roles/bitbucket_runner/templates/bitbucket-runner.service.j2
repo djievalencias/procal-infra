@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Bitbucket Pipelines self-hosted runner (procalvpc)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User={{ bitbucket_runner_user }}
+WorkingDirectory={{ bitbucket_runner_dir }}
+ExecStart={{ bitbucket_runner_dir }}/start-runner.sh
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

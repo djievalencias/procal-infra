@@ -1,0 +1,9 @@
+---
+bitbucket_runner_dir: /opt/bitbucket-runner
+bitbucket_runner_user: ubuntu
+# SonarJS needs Node >= 18 on the scanner host to analyze TS/JS (maps).
+bitbucket_runner_node_major: 20
+bitbucket_runner_scanner_version: 6.2.1.4610
+bitbucket_runner_scanner_url: >-
+  https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-{{
+  bitbucket_runner_scanner_version }}-linux-x64.zip

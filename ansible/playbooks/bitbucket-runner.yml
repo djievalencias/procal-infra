@@ -1,0 +1,6 @@
+---
+- name: Provision the Bitbucket self-hosted runner toolchain
+  hosts: svc_bitbucket_runner
+  become: true
+  roles:
+    - bitbucket_runner

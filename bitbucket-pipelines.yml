@@ -342,6 +342,7 @@ pipelines:
             - pip install --quiet ansible-core boto3 awscli
             - cd ansible && ansible-galaxy collection install -r requirements.yml
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/sonarqube.yml
+            - ansible-playbook -i inventory/aws_ec2.yml playbooks/bitbucket-runner.yml
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit env_shared
     prod-bake:
       - step:

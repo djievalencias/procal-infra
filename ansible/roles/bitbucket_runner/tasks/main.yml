@@ -1,0 +1,81 @@
+---
+# Toolchain for the self-hosted SHELL runner (label procalvpc): the runner
+# itself is a Java app; the sonar steps exec sonar-scanner on this host, and
+# SonarJS needs Node to analyze TS/JS. Registration (OAuth creds) is the ONE
+# manual step — see the wrapper script this role installs.
+
+- name: Install JRE 17 and unzip
+  ansible.builtin.apt:
+    name: [openjdk-17-jre-headless, unzip]
+    update_cache: true
+    state: present
+
+- name: Ensure apt keyrings directory exists
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Add NodeSource signing key
+  ansible.builtin.get_url:
+    url: https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
+    dest: /etc/apt/keyrings/nodesource.asc
+    mode: "0644"
+
+- name: Add NodeSource repo (Node {{ bitbucket_runner_node_major }})
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/nodesource.asc] https://deb.nodesource.com/node_{{ bitbucket_runner_node_major }}.x nodistro main"
+    filename: nodesource
+    state: present
+
+- name: Install Node.js (SonarJS analyzer requirement)
+  ansible.builtin.apt:
+    name: nodejs
+    state: present
+    update_cache: true
+
+- name: Download sonar-scanner CLI
+  ansible.builtin.get_url:
+    url: "{{ bitbucket_runner_scanner_url }}"
+    dest: "/tmp/sonar-scanner-{{ bitbucket_runner_scanner_version }}.zip"
+    mode: "0644"
+
+- name: Unzip sonar-scanner
+  ansible.builtin.unarchive:
+    src: "/tmp/sonar-scanner-{{ bitbucket_runner_scanner_version }}.zip"
+    dest: /opt
+    remote_src: true
+    creates: "/opt/sonar-scanner-{{ bitbucket_runner_scanner_version }}-linux-x64"
+
+- name: Symlink sonar-scanner onto PATH
+  ansible.builtin.file:
+    src: "/opt/sonar-scanner-{{ bitbucket_runner_scanner_version }}-linux-x64/bin/sonar-scanner"
+    dest: /usr/local/bin/sonar-scanner
+    state: link
+
+- name: Create the runner directory
+  ansible.builtin.file:
+    path: "{{ bitbucket_runner_dir }}"
+    state: directory
+    owner: "{{ bitbucket_runner_user }}"
+    group: "{{ bitbucket_runner_user }}"
+    mode: "0755"
+
+- name: Install the registration wrapper (only if absent — it holds pasted credentials)
+  ansible.builtin.template:
+    src: start-runner.sh.j2
+    dest: "{{ bitbucket_runner_dir }}/start-runner.sh"
+    owner: "{{ bitbucket_runner_user }}"
+    group: "{{ bitbucket_runner_user }}"
+    mode: "0700"
+    force: false
+
+- name: Install the bitbucket-runner systemd unit
+  ansible.builtin.template:
+    src: bitbucket-runner.service.j2
+    dest: /etc/systemd/system/bitbucket-runner.service
+    mode: "0644"
+
+- name: Reload systemd (unit is enabled manually after registration)
+  ansible.builtin.systemd:
+    daemon_reload: true
