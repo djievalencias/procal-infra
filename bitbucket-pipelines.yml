@@ -321,6 +321,27 @@ pipelines:
             - pip install --quiet ansible-core boto3 awscli
             - cd ansible && ansible-galaxy collection install -r requirements.yml
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit env_staging
+    shared-deploy:
+      - step:
+          name: ansible provision shared services (sonarqube + nginx, via SSM)
+          # Provisions the SHARED support boxes (env_shared). Run after any
+          # apply-shared that (re)creates them — their provisioning lives only
+          # here, so a replaced instance comes back empty until this runs.
+          # NOTE: the Bitbucket runner registration is NOT covered (needs a UI
+          # token); re-register it manually after instance replacement.
+          image: python:3.12-slim
+          oidc: true
+          script:
+            - export AWS_REGION=ap-southeast-3
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - apt-get update && apt-get install -y --no-install-recommends curl unzip
+            - curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o /tmp/smp.deb && dpkg -i /tmp/smp.deb
+            - pip install --quiet ansible-core boto3 awscli
+            - cd ansible && ansible-galaxy collection install -r requirements.yml
+            - ansible-playbook -i inventory/aws_ec2.yml playbooks/sonarqube.yml
+            - ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit env_shared
     prod-bake:
       - step:
           name: bake group5-procal-app AMI (prod)
