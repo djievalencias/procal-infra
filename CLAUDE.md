@@ -11,10 +11,10 @@ captures the invariants and conventions that must not be broken.
 the VPC/instances/ASGs/data/edge; the `maps`/`dora` **app layer is provisioned
 and deployed by Ansible** (with Packer for the prod golden AMI) — see the **App
 deploy model** below. `boots` stays a Lambda (`modules/boots`).
-App/staging/prod/Atlantis instances run **Ubuntu 22.04 (Jammy)** (`modules/instance`,
-`modules/service-asg`, and the Packer source → use `apt-get`); only the
-**OpenVPN box is AL2023** (`shared/vpn.tf`). The pre-rewrite IaC is preserved on
-branch `archive/pre-rewrite`.
+App/staging/prod/Atlantis instances **and the OpenVPN box** run **Ubuntu 22.04
+(Jammy)** (`modules/instance`, `modules/service-asg`, `shared/vpn.tf`, and the
+Packer source → use `apt-get`). The pre-rewrite IaC is preserved on branch
+`archive/pre-rewrite`.
 
 > The original v2 pivot read "No Ansible, no Packer, no baked AMIs — instances
 > boot a stock AMI + cloud-init `user_data`." That has been **superseded** for
@@ -100,7 +100,7 @@ locking, no DynamoDB).
   ALB SG (80/443) and the **Atlantis EC2 SG** (443, locked to Bitbucket webhook
   CIDRs — Atlantis is a public box that terminates its own TLS, no ALB). Staging
   and all SSH are locked to `staging_vpn_cidr`.
-- **OpenVPN** (`shared/vpn.tf`): a dedicated EC2 (AL2023, `source_dest_check=off`,
+- **OpenVPN** (`shared/vpn.tf`): a dedicated EC2 (Ubuntu Jammy, `source_dest_check=off`,
   EIP, **SSM-only** admin) is how you reach private subnets. `staging_vpn_cidr`
   (`10.8.0.0/24`) is the **OpenVPN client CIDR**, not a single host. The OpenVPN
   install + the client-CIDR→ENI routes on the private route tables are **deferred**
