@@ -98,6 +98,17 @@ data "aws_iam_policy_document" "app_deploy" {
     resources = ["arn:aws:ssm:*:${data.aws_caller_identity.current.account_id}:parameter/group5-procal/*"]
   }
 
+  # ADR 0001: the app CI is the STAGING pointer's writer (it publishes the
+  # artifact, then points staging at it). Scoped to this app's staging pointer
+  # only — the PROD pointer is written exclusively by the infra prod-deploy
+  # pipeline, so no prod write is granted here.
+  statement {
+    sid       = "SsmPutStagingPointer"
+    effect    = "Allow"
+    actions   = ["ssm:PutParameter"]
+    resources = ["arn:aws:ssm:*:${data.aws_caller_identity.current.account_id}:parameter/group5-procal/staging/${each.key}/current-sha"]
+  }
+
   # boots is an SQS-triggered Lambda: its deploy role updates the function code
   # instead of doing an EC2/SSM rollout.
   dynamic "statement" {
