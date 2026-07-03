@@ -114,12 +114,29 @@ resource "aws_autoscaling_group" "this" {
   vpc_zone_identifier = var.subnet_ids
   target_group_arns   = [aws_lb_target_group.this.arn]
 
+  # EC2 (not ELB) on purpose: an appless instance (pointer=none on day one, or
+  # a pre-first-promotion apply) must idle, not enter an ELB kill-replace churn
+  # loop. Revisit ELB self-healing once BOTH hold: (1) the first prod promotion
+  # has proven the pointer flow end-to-end, (2) alloy observability is real so
+  # a dark fleet alerts instead of silently 503ing.
   health_check_type         = "EC2"
   health_check_grace_period = 300
 
   launch_template {
     id      = aws_launch_template.this.id
     version = "$Latest"
+  }
+
+  # Roll the fleet automatically when the launch template changes (i.e. a
+  # deliberate post-bake apply picked up a new AMI) — without this, a re-bake
+  # silently changes nothing until instances happen to churn. App-only deploys
+  # never touch the launch template, so this never fires for them. Each
+  # replacement instance boot self-deploys the current pointer.
+  instance_refresh {
+    strategy = "Rolling"
+    preferences {
+      min_healthy_percentage = 50
+    }
   }
 
   tag {
