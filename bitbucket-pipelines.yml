@@ -14,6 +14,11 @@ image: hashicorp/terraform:1.15.6
 definitions:
   caches:
     tfplugins: $HOME/.terraform.d/plugin-cache
+  services:
+    docker:
+      # The molecule step's systemd test container + apt upgrade need more than
+      # the 1024 MB docker-service default.
+      memory: 3072
 
 pipelines:
   pull-requests:
@@ -47,6 +52,23 @@ pipelines:
               script:
                 - tflint --init
                 - tflint --recursive --config "$(pwd)/.tflint.hcl"
+          - step:
+              name: molecule (ansible role tests)
+              # Runtime v3 permits --privileged docker run (hardened sandbox),
+              # which the systemd Jammy test container requires. The shared
+              # molecule base config auto-discovers at .config/molecule/config.yml
+              # (VCS root), so no env var is needed.
+              runtime:
+                cloud:
+                  version: "3"
+              image: python:3.12
+              services:
+                - docker
+              script:
+                - pip install --quiet ansible-core molecule 'molecule-plugins[docker]' docker
+                - ansible-galaxy collection install community.docker ansible.posix
+                - cd ansible/roles/base && molecule test
+                - cd ../deploy && molecule test
           - step:
               name: trivy (secret + misconfig)
               image: alpine:3.20

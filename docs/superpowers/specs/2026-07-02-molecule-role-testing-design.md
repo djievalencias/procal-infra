@@ -120,6 +120,23 @@ Real systemd boots as PID 1, so `systemctl enable` / `is-enabled` /
 - `alloy` — still a stub role.
 - Playbook-level (site.yml/bake.yml) Molecule scenarios.
 
+## Implementation notes (deviations found during execution)
+
+- **Base config lives at the VCS root** (`.config/molecule/config.yml`), not
+  `ansible/.config/`: molecule ≥ 26 auto-discovers it there from any cwd and
+  **dropped the `MOLECULE_BASE_CONFIG` env var** — no flag/env needed anywhere.
+- The provisioner sets `ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/..`
+  — molecule no longer auto-adds the parent `roles/` dir.
+- `base` needed a testability knob: `base_manage_ssm_agent` (default `true`;
+  converge sets `false` — snapd can't run in Docker). `prepare.yml` installs
+  `openssh-server` **and creates `/run/sshd`** (empty tmpfs in the container)
+  so the role's `sshd -t` validation runs for real.
+- The deploy scenario **caught a real role bug**: `deploy` assumed
+  `/opt/procal` existed (true under site.yml/bake.yml where base runs first,
+  but deploy.yml runs the role standalone). The role now creates it.
+- CI also installs the `ansible.posix` collection (molecule docker plugin
+  requires it alongside `community.docker`).
+
 ## Sources
 
 - [Enable and use Runtime v3 — Atlassian Support](https://support.atlassian.com/bitbucket-cloud/docs/enable-and-use-runtime-v3/)
