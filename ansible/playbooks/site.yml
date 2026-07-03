@@ -28,3 +28,9 @@
     - nginx
   vars:
     service: "{{ ec2_tags.Service }}"
+
+- name: Set up observability backend (Grafana, Loki, Mimir, Tempo)
+  hosts: svc_grafana
+  become: true
+  roles:
+    - grafana
