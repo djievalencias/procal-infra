@@ -1,0 +1,16 @@
+---
+- name: Prepare
+  hosts: all
+  become: true
+  tasks:
+    - name: Install openssh-server (present on real Ubuntu cloud images, absent in the molecule image)
+      ansible.builtin.apt:
+        name: openssh-server
+        state: present
+        update_cache: true
+
+    - name: Ensure sshd privilege separation dir exists (/run is an empty tmpfs in the container; sshd -t validation needs it)
+      ansible.builtin.file:
+        path: /run/sshd
+        state: directory
+        mode: "0755"

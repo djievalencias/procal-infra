@@ -1,0 +1,33 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Gather package facts
+      ansible.builtin.package_facts:
+
+    - name: Assert base packages are installed
+      ansible.builtin.assert:
+        that: item in ansible_facts.packages
+        fail_msg: "expected apt package '{{ item }}' to be installed"
+      loop: [curl, unzip, jq, awscli, ca-certificates]
+
+    - name: Read sshd_config
+      ansible.builtin.slurp:
+        src: /etc/ssh/sshd_config
+      register: base_sshd
+
+    - name: Assert SSH hardening applied
+      ansible.builtin.assert:
+        that:
+          - "'PasswordAuthentication no' in (base_sshd.content | b64decode)"
+          - "'PermitRootLogin no' in (base_sshd.content | b64decode)"
+
+    - name: Stat /opt/procal
+      ansible.builtin.stat:
+        path: /opt/procal
+      register: base_opt_procal
+
+    - name: Assert /opt/procal is a directory
+      ansible.builtin.assert:
+        that: base_opt_procal.stat.isdir | default(false)

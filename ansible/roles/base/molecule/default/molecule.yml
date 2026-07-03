@@ -1,0 +1,5 @@
+---
+# Driver/platforms/verifier come from the shared base config:
+# ansible/.config/molecule/config.yml (select it via MOLECULE_BASE_CONFIG).
+scenario:
+  name: default

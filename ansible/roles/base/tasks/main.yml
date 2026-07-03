@@ -7,6 +7,7 @@
 
 - name: Ensure SSM agent is enabled (snap on Ubuntu Jammy)
   ansible.builtin.systemd: { name: snap.amazon-ssm-agent.amazon-ssm-agent.service, enabled: true, state: started }
+  when: base_manage_ssm_agent | bool
 
 - name: Create /opt/procal
   ansible.builtin.file: { path: /opt/procal, state: directory, mode: "0755" }

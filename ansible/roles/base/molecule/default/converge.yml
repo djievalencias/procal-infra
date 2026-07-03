@@ -1,0 +1,8 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+  vars:
+    base_manage_ssm_agent: false # snap/snapd cannot run inside Docker
+  roles:
+    - base

@@ -1,0 +1,28 @@
+---
+# Shared Molecule base config for ALL role scenarios (systemd-capable Jammy
+# container — matches the prod OS). Molecule (>= 26) auto-discovers this file
+# at the VCS root (.config/molecule/config.yml) from any cwd in the repo — no
+# flag or env var needed: `cd ansible/roles/<role> && molecule test`.
+driver:
+  name: docker
+platforms:
+  - name: jammy-systemd
+    image: geerlingguy/docker-ubuntu2204-ansible:latest
+    privileged: true # required for systemd as PID 1 (allowed in CI by runtime v3)
+    command: /lib/systemd/systemd
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    tmpfs:
+      - /run
+      - /tmp
+    pre_build_image: true
+provisioner:
+  name: ansible
+  env:
+    # Molecule no longer auto-adds the parent roles/ dir; converge references
+    # the role by name, so point Ansible at ansible/roles explicitly.
+    # MOLECULE_PROJECT_DIRECTORY = the role dir molecule was invoked from.
+    ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/..
+verifier:
+  name: ansible

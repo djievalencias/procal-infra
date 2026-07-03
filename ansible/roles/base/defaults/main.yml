@@ -1,2 +1,5 @@
 ---
 base_packages: [curl, unzip, jq, awscli, ca-certificates]
+# Manage the snap SSM agent service. Default true (prod behavior). Molecule
+# sets false — snapd cannot run inside a Docker container.
+base_manage_ssm_agent: true
