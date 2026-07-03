@@ -65,6 +65,12 @@ pipelines:
               services:
                 - docker
               script:
+                # The community.docker CONNECTION plugin shells out to the `docker`
+                # CLI for every task against the container — the pip `docker` SDK
+                # alone only covers create/destroy (docker_container modules). The
+                # static CLI talks to the docker service via DOCKER_HOST like the SDK.
+                - curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-27.3.1.tgz | tar -xz --strip-components=1 -C /usr/local/bin docker/docker
+                - docker version --format '{{.Client.Version}}'
                 - pip install --quiet ansible-core molecule 'molecule-plugins[docker]' docker
                 - ansible-galaxy collection install community.docker ansible.posix
                 - cd ansible/roles/base && molecule test
