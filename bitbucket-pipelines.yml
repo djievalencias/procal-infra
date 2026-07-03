@@ -333,8 +333,17 @@ pipelines:
             - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token AWS_REGION=ap-southeast-3
             - cd packer && packer init app.pkr.hcl && packer build -var "git_sha=${BITBUCKET_COMMIT:0:7}" app.pkr.hcl
     prod-deploy:
+      # Per-app promotion (ADR 0001): one run = one app = one version id.
+      # Writes the prod current-sha pointer FIRST (so even a failed push leaves
+      # the desired state recorded and future ASG boots converge to it), then
+      # pushes only that app's fleet. Promoting both apps = two runs.
+      - variables:
+          - name: APP
+            default: dora
+            allowed-values: [maps, dora]
+          - name: DEPLOY_SHA
       - step:
-          name: ansible deploy (prod, via SSM) — manual
+          name: promote + deploy (prod, via SSM) — manual
           # Runs on the DEFAULT Bitbucket cloud runner — NOT the in-VPC self-hosted
           # runner. Ansible's community.aws.aws_ssm connection reaches instances via
           # the SSM API + the instance's outbound agent, so it needs no network path
@@ -351,5 +360,10 @@ pipelines:
             - apt-get update && apt-get install -y --no-install-recommends curl unzip
             - curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o /tmp/smp.deb && dpkg -i /tmp/smp.deb
             - pip install --quiet ansible-core boto3 awscli
+            # Fail fast BEFORE touching the pointer or any host.
+            - test -n "$DEPLOY_SHA" || { echo "DEPLOY_SHA is required (the artifact version id to promote)"; exit 1; }
+            - aws s3api head-object --bucket group5-procal-artifacts --key "${APP}/${DEPLOY_SHA}.tar.gz" || { echo "artifact ${APP}/${DEPLOY_SHA}.tar.gz not found in the artifacts bucket"; exit 1; }
+            # The promotion: record the decision, then converge the running fleet.
+            - aws ssm put-parameter --name "/group5-procal/prod/${APP}/current-sha" --value "${DEPLOY_SHA}" --type String --overwrite
             - cd ansible && ansible-galaxy collection install -r requirements.yml
-            - ansible-playbook -i inventory/aws_ec2.yml playbooks/deploy.yml --limit env_prod
+            - ansible-playbook -i inventory/aws_ec2.yml playbooks/deploy.yml --limit "svc_${APP}:&env_prod"

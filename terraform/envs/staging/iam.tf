@@ -37,7 +37,7 @@ resource "aws_iam_policy" "app_deploy" {
   for_each = toset(["maps", "dora"])
 
   name        = "${local.name_prefix}-${each.key}-deploy-policy"
-  description = "Pull ${each.key} releases from the artifacts bucket and manage its ${var.env} SSM params."
+  description = "Pull ${each.key} releases from the artifacts bucket and read its ${var.env} current-sha pointer."
   tags        = { Name = "${local.name_prefix}-${each.key}-deploy-policy" }
 
   policy = jsonencode({
@@ -50,9 +50,11 @@ resource "aws_iam_policy" "app_deploy" {
         Resource = "arn:aws:s3:::group5-procal-artifacts/${each.key}/*"
       },
       {
-        Sid      = "SsmParams"
-        Effect   = "Allow"
-        Action   = ["ssm:GetParameter", "ssm:PutParameter"]
+        Sid    = "SsmParams"
+        Effect = "Allow"
+        # Read-only: hosts converge toward the current-sha pointer but never
+        # write it (ADR 0001) — the pointer's writers are the pipelines.
+        Action   = ["ssm:GetParameter"]
         Resource = "arn:aws:ssm:ap-southeast-3:092201262369:parameter/group5-procal/${var.env}/${each.key}/*"
       },
     ]

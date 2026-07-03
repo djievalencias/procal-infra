@@ -64,16 +64,21 @@ artifacts bucket; this infra repo only consumes it. The flow:
    `s3://group5-procal-artifacts/<app>/<sha>.tar.gz`, unpacks it to
    `/opt/procal/<app>/releases/<sha>`, runs the optional
    `/opt/procal/hooks/<app>.sh` hook (e.g. dora's alembic migration), flips the
-   `/opt/procal/<app>/current` symlink, **writes the SSM `current-sha`
-   pointer**, then `systemctl restart <app>.service`.
-2. A **fresh ASG instance reads that same `current-sha` pointer at boot** via
+   `/opt/procal/<app>/current` symlink, then `systemctl restart <app>.service`.
+2. A **fresh ASG instance reads the `current-sha` pointer at boot** via
    `procal-boot.service` (a oneshot unit baked into the AMI) and self-deploys
    the current release — so a new prod node comes up already running the latest
    shipped SHA without anyone pushing to it.
 
+**Hosts never write the pointer** (ADR 0001 — instance IAM is read-only on it).
+The pointer has exactly two writers: the **app CI** sets the *staging* pointer
+when it publishes an artifact, and the **`prod-deploy` pipeline** sets the
+*prod* pointer from its `DEPLOY_SHA` input. Promotion = flipping the prod
+pointer; artifacts are env-agnostic and never copied per environment.
+
 The same `group5-procal-artifacts` bucket also serves as the `aws_ssm`
 connection's file-transfer bucket (`ansible_aws_ssm_bucket_name` in
-`ansible/group_vars/all.yml`).
+`ansible/inventory/group_vars/all.yml`).
 
 ## Dynamic inventory convention
 
@@ -144,25 +149,33 @@ cd packer && packer init app.pkr.hcl \
 Terraform service-asg / prod env config, then `apply-prod`. New instances boot
 the baked platform and self-deploy the current app SHA via `procal-boot.service`.
 
-### 3. `prod-deploy` — deploy prod app (Ansible deploy-only push, MANUAL)
+### 3. `prod-deploy` — promote + deploy one prod app (MANUAL, per-app)
 
-**When:** to roll the running prod fleet to a new app SHA **without** rebaking.
-Runs only the `deploy` role (`playbooks/deploy.yml`) over `aws_ssm`. This
-pipeline has an explicit **manual trigger** — triggering it is the approval.
+**When:** to promote a validated version to prod **without** rebaking. One run
+= one app = one version id. Promoting maps *and* dora = two runs.
 
-**What it does:**
+**Inputs (Run Pipeline dialog):** `APP` (`maps` | `dora`) and `DEPLOY_SHA` (the
+artifact version id — the value staging currently runs is the usual source:
+`aws ssm get-parameter --name /group5-procal/staging/<app>/current-sha`).
+
+**What it does, in order:**
+
+1. Validates `s3://group5-procal-artifacts/<APP>/<DEPLOY_SHA>.tar.gz` exists —
+   a typo'd id fails here, before anything is touched.
+2. Writes the prod pointer:
+   `/group5-procal/prod/<APP>/current-sha = <DEPLOY_SHA>`. The decision is now
+   recorded — even if the push below dies, future ASG boots converge to it.
+3. Pushes the `deploy` role to **that app's fleet only**:
 
 ```
-ansible-playbook -i inventory/aws_ec2.yml playbooks/deploy.yml --limit env_prod
+ansible-playbook -i inventory/aws_ec2.yml playbooks/deploy.yml --limit "svc_<APP>:&env_prod"
 ```
 
-This pulls the artifact on each prod host, runs hooks, flips the symlink,
-restarts the service, and **bumps the `/group5-procal/prod/<app>/current-sha`
-pointer** so any instance that scales in afterward boots the same SHA.
+Each host pulls the artifact, runs hooks, flips the symlink, restarts the
+service. Hosts already on `<DEPLOY_SHA>` and healthy no-op (idempotent).
 
-**Operator steps:** confirm the target `<app>/<sha>.tar.gz` exists in the
-artifacts bucket, run the `prod-deploy` custom pipeline, then approve the manual
-step.
+**Operator steps:** run the `prod-deploy` custom pipeline, fill in `APP` +
+`DEPLOY_SHA`, approve the manual step. That keystroke is the audited promotion.
 
 ## Typical scenarios
 

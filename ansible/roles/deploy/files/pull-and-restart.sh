@@ -6,7 +6,6 @@ APP="$1"; SHA="$2"
 REGION=ap-southeast-3
 BUCKET=group5-procal-artifacts
 KEEP=5 # releases to retain per app
-ENV="$(cat /opt/procal/env 2>/dev/null || echo unknown)"
 CURRENT="/opt/procal/${APP}/current"
 REL="/opt/procal/${APP}/releases/${SHA}"
 
@@ -33,8 +32,10 @@ rm -f "/tmp/${APP}-${SHA}.tgz"
 [ -x "/opt/procal/hooks/${APP}.sh" ] && "/opt/procal/hooks/${APP}.sh" "$REL"
 
 ln -sfn "$REL" "$CURRENT"
-aws ssm put-parameter --overwrite --name "/group5-procal/${ENV}/${APP}/current-sha" \
-  --value "$SHA" --type String --region "$REGION" || true
+# Deliberately NO current-sha write-back: hosts converge toward the pointer,
+# they never write it (ADR 0001). Writers are app CI (staging) and the
+# prod-deploy pipeline (prod). A manual one-box run stays local — the next
+# boot/deploy converges this box back to the pointer.
 systemctl restart "${APP}.service"
 
 # Prune old releases, keeping the newest $KEEP by mtime; never remove the live
