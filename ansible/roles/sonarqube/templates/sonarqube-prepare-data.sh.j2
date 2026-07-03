@@ -1,5 +1,8 @@
-# {{ ansible_managed }}
 #!/usr/bin/env bash
+# {{ ansible_managed }}
+# The shebang MUST be line 1: systemd exec()s this file directly, and a leading
+# comment line turns it into ENOEXEC (exec format error) — which failed the
+# oneshot and, via Requires=, took sonarqube.service down with it.
 set -euo pipefail
 
 DATA_DIR="{{ sonarqube_data_dir }}"
