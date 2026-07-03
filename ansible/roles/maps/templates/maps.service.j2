@@ -11,7 +11,12 @@ ConditionPathExists={{ maps_dir }}
 [Service]
 User={{ maps_user }}
 WorkingDirectory={{ maps_dir }}
-EnvironmentFile={{ maps_dir }}/.env
+# Baseline env is the infra-owned file Terraform user_data writes (same
+# convention as dora.service). The release may ship an OPTIONAL .env for
+# app-level extras ("-" = no error when absent); it loads second, so it can
+# extend the baseline and its absence can never break startup.
+EnvironmentFile=/etc/procal/maps.env
+EnvironmentFile=-{{ maps_dir }}/.env
 ExecStart=/usr/bin/node {{ maps_dir }}/server.js
 Restart=always
 RestartSec=3

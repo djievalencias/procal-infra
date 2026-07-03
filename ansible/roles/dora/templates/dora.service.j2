@@ -12,13 +12,16 @@ Wants=network-online.target
 ConditionPathExists={{ dora_release_dir }}
 
 [Service]
+# Unprivileged service user (same as maps) — dora needs no root: it binds a
+# high port, reads its env/release from disk, and talks to AWS via the
+# instance role.
+User={{ dora_user }}
 WorkingDirectory={{ dora_release_dir }}
 EnvironmentFile=/etc/procal/dora.env
 Environment=PYTHONPATH={{ dora_release_dir }}/vendor
 ExecStart=/usr/bin/python{{ dora_python_version }} -m uvicorn app.main:app --host 0.0.0.0 --port {{ dora_app_port }}
 Restart=always
 RestartSec=5
-User=root
 
 [Install]
 WantedBy=multi-user.target

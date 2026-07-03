@@ -1,4 +1,5 @@
 ---
 dora_python_version: "3.12"
 dora_release_dir: "/opt/procal/dora/current"
+dora_user: procal
 dora_app_port: "{{ app_ports.dora }}"

@@ -27,6 +27,13 @@
     dest: /opt/procal/hooks/dora.sh
     mode: "0755"
 
+- name: Ensure the dora service user exists
+  ansible.builtin.user:
+    name: "{{ dora_user }}"
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
 - name: Install the dora.service systemd unit
   template:
     src: dora.service.j2
