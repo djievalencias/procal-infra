@@ -1,0 +1,24 @@
+---
+# Shared Molecule base config for ALL role scenarios (systemd-capable Jammy
+# container — matches the prod OS). Molecule does NOT auto-discover this file
+# when invoked from a role dir; export
+#   MOLECULE_BASE_CONFIG=<repo>/ansible/.config/molecule/config.yml
+# first (the CI molecule step does this; same for local runs).
+driver:
+  name: docker
+platforms:
+  - name: jammy-systemd
+    image: geerlingguy/docker-ubuntu2204-ansible:latest
+    privileged: true # required for systemd as PID 1 (allowed in CI by runtime v3)
+    command: /lib/systemd/systemd
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    tmpfs:
+      - /run
+      - /tmp
+    pre_build_image: true
+provisioner:
+  name: ansible
+verifier:
+  name: ansible
