@@ -141,3 +141,6 @@ Real systemd boots as PID 1, so `systemctl enable` / `is-enabled` /
 
 - [Enable and use Runtime v3 — Atlassian Support](https://support.atlassian.com/bitbucket-cloud/docs/enable-and-use-runtime-v3/)
 - [Introducing Runtime v3 — Inside Atlassian](https://www.atlassian.com/blog/bitbucket/introducing-runtime-v3-multi-arch-images-and-more-control-over-docker)
+
+> **CI verification:** the PR gate's first green run (runtime v3 privileged
+> systemd container + static docker CLI) was verified via this PR.
