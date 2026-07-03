@@ -103,8 +103,11 @@ locking, no DynamoDB).
 - **OpenVPN** (`shared/vpn.tf`): a dedicated EC2 (Ubuntu Jammy, `source_dest_check=off`,
   EIP, **SSM-only** admin) is how you reach private subnets. `staging_vpn_cidr`
   (`10.8.0.0/24`) is the **OpenVPN client CIDR**, not a single host. The OpenVPN
-  install + the client-CIDR→ENI routes on the private route tables are **deferred**
-  (do them over `aws ssm start-session`).
+  install is automated (`ansible/roles/openvpn` + `playbooks/openvpn.yml`) but
+  **run by hand** — it is not wired into any pipeline yet, so run it over
+  `aws ssm start-session` after the box is (re)created. The client-CIDR→ENI routes
+  on the private route tables are still **deferred** (no `aws_route` to the ENI in
+  Terraform yet — add them manually or via a follow-up apply).
 - Route 53 zones `devopsinstitute.id` and `private.devopsinstitute.id` are
   **referenced (data sources), never created.** Exception: `procal.devopsinstitute.id`
   was deleted out-of-band (2026-07) and is now **managed by `shared/main.tf`**
