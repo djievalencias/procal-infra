@@ -28,9 +28,10 @@ converge toward it; **they never write it**. Writers: app CI (staging pointer,
 on staging tag) and the `prod-deploy` pipeline (prod pointer, via explicit
 input). Nothing else.
 
-**Promotion** — the deliberate act of pointing an environment's current-sha
-pointer at a new SHA. For prod this is an explicit `prod-deploy` pipeline input
-(validated against the artifacts bucket), never an implicit side effect.
+**Promotion** — the deliberate, **per-app** act of pointing an environment's
+current-sha pointer at a new version id (one promotion = one app = one id).
+For prod this is an explicit `prod-deploy` pipeline input (validated against
+the artifacts bucket), never an implicit side effect.
 
 **Deploy (push)** — an operator-triggered pipeline (`staging-deploy`,
 `prod-deploy`) that makes hosts converge to the pointer via Ansible over SSM.
