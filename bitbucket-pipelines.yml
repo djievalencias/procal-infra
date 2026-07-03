@@ -75,6 +75,7 @@ pipelines:
                 - ansible-galaxy collection install community.docker ansible.posix
                 - cd ansible/roles/base && molecule test
                 - cd ../deploy && molecule test
+                - cd ../dora && molecule test --all
           - step:
               name: trivy (secret + misconfig)
               image: alpine:3.20

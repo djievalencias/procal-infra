@@ -1,0 +1,11 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+  vars:
+    app_ports:
+      dora: 8000
+    dora_app_port: 9001
+    dora_python_version: "3.11"
+  roles:
+    - dora
