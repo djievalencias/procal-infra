@@ -11,6 +11,20 @@ module "sonarqube_ec2" {
   tags                        = { Service = "sonarqube" }
 }
 
+resource "aws_ebs_volume" "sonarqube_data" {
+  availability_zone = module.sonarqube_ec2.availability_zone
+  size              = var.sonarqube_data_volume_size
+  type              = "gp3"
+  encrypted         = true
+  tags              = { Name = "${var.name_prefix}-sonarqube-data" }
+}
+
+resource "aws_volume_attachment" "sonarqube_data" {
+  device_name = "/dev/sdf" # Nitro surfaces this as /dev/nvme1n1 (the prepare script handles it)
+  volume_id   = aws_ebs_volume.sonarqube_data.id
+  instance_id = module.sonarqube_ec2.instance_id
+}
+
 module "grafana_ec2" {
   source                      = "../modules/instance"
   name_prefix                 = var.name_prefix

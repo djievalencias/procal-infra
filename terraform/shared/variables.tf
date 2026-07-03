@@ -78,3 +78,9 @@ variable "atlantis_repo_allowlist" {
   type        = string
   description = "Repos Atlantis operates on (atlantis server --repo-allowlist)."
 }
+
+variable "sonarqube_data_volume_size" {
+  type        = number
+  default     = 20
+  description = "Size (GiB) of the persistent EBS data volume for SonarQube."
+}

@@ -11,7 +11,7 @@
   vars:
     env: "{{ ec2_tags.Environment | default('staging') }}"
     service: "{{ ec2_tags.Service | default('') }}"
-    procal_deploy: true # push path: provision AND deploy (bake.yml leaves this unset)
+    procal_deploy: true
 
 - name: Setup nginx for shared web services
   hosts: [svc_grafana, svc_sonarqube]

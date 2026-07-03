@@ -1,0 +1,16 @@
+sonarqube_version: "9.9.8.100196"
+sonarqube_download_url: "https://binaries.sonarsource.com/Distribution/sonarqube/sonarqube-{{ sonarqube_version }}.zip"
+
+sonarqube_user: "sonarqube"
+sonarqube_group: "sonarqube"
+
+sonarqube_base: "/opt/sonarqube"
+sonarqube_home: "/opt/sonarqube/server"
+sonarqube_data_dir: "/opt/sonarqube/data"
+sonarqube_temp_dir: "/opt/sonarqube/temp"
+
+sonarqube_data_device: "/dev/sdf"
+
+sonarqube_db_url: ""
+sonarqube_db_username: "sonarqube"
+sonarqube_db_password: ""

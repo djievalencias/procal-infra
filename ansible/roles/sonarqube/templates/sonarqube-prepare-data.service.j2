@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Prepare SonarQube data volume (format-if-empty + mount)
+After=network-online.target
+Wants=network-online.target
+Before=sonarqube.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/sonarqube-prepare-data.sh
+RemainAfterExit=true
+
+[Install]
+WantedBy=multi-user.target
