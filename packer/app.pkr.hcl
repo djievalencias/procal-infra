@@ -45,8 +45,9 @@ source "amazon-ebs" "app" {
 build {
   sources = ["source.amazon-ebs.app"]
   provisioner "ansible" {
-    playbook_file = "${path.root}/../ansible/playbooks/bake.yml"
-    galaxy_file   = "${path.root}/../ansible/requirements.yml"
-    user          = "ubuntu"
+    playbook_file    = "${path.root}/../ansible/playbooks/bake.yml"
+    galaxy_file      = "${path.root}/../ansible/requirements.yml"
+    user             = "ubuntu"
+    ansible_env_vars = ["ANSIBLE_ROLES_PATH=${path.root}/../ansible/roles"]
   }
 }
