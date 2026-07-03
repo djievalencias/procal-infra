@@ -11,6 +11,8 @@ locals {
     "APP=maps",
     "ENV=${var.env}",
     "AWS_REGION=${local.app_region}",
+    # pull-and-restart.sh health gate: deploy fails loudly if this never 200s.
+    "HEALTH_URL=http://127.0.0.1:5173/health",
   ])
 
   dora_env_lines = join("\n", [
@@ -26,6 +28,8 @@ locals {
     "SQS_QUEUE_URL=${module.events.queue_urls["boots-notifications"]}",
     "SNS_TOPIC_ARN=${module.events.topic_arn}",
     "OUTBOX_POLL_INTERVAL=5.0",
+    # pull-and-restart.sh health gate: deploy fails loudly if this never 200s.
+    "HEALTH_URL=http://127.0.0.1:8000/health",
     "BOOTSTRAP_ADMIN_EMAIL=dedrick26@dev1.idserve.net",
   ])
 

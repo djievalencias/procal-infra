@@ -38,6 +38,24 @@ ln -sfn "$REL" "$CURRENT"
 # boot/deploy converges this box back to the pointer.
 systemctl restart "${APP}.service"
 
+# Health gate: a deploy that leaves the app dead must FAIL VISIBLY (red SSM
+# command / pipeline step), not exit 0 into a silent crash-loop. Terraform
+# writes HEALTH_URL into /etc/procal/<app>.env; grep (not source) so nothing
+# from the env file is ever executed. Without a HEALTH_URL, fall back to
+# checking the unit is active. Runs after the symlink flip on purpose — the
+# pointer already records the desired state; on failure the operator promotes
+# the previous id.
+HEALTH_URL="$(grep -E '^HEALTH_URL=' "/etc/procal/${APP}.env" 2>/dev/null | head -1 | cut -d= -f2- || true)"
+for i in $(seq 1 20); do
+  if [ -n "$HEALTH_URL" ]; then
+    curl -fsS --max-time 3 "$HEALTH_URL" >/dev/null 2>&1 && { echo "pull-and-restart: ${APP} ${SHA} healthy (${HEALTH_URL})"; break; }
+  else
+    systemctl is-active --quiet "${APP}.service" && { echo "pull-and-restart: ${APP} ${SHA} active (no HEALTH_URL — unit check only)"; break; }
+  fi
+  [ "$i" -eq 20 ] && { echo "pull-and-restart: HEALTH CHECK FAILED for ${APP} ${SHA} — check: journalctl -u ${APP} -n 100 --no-pager" >&2; exit 1; }
+  sleep 2
+done
+
 # Prune old releases, keeping the newest $KEEP by mtime; never remove the live
 # one (it is the newest, so this is belt-and-suspenders). find+sort (not ls) to
 # satisfy shellcheck SC2012 and handle any dir name robustly.
