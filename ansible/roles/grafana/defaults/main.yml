@@ -9,7 +9,6 @@ grafana_loki_prefix: loki
 grafana_mimir_prefix: mimir
 grafana_tempo_prefix: tempo
 
-grafana_port: 3000
 grafana_loki_port: 3100
 grafana_mimir_port: 9009
 grafana_tempo_http_port: 3200
