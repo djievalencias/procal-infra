@@ -3,3 +3,4 @@ maps_node_major: 20
 maps_dir: /opt/procal/maps/current
 maps_user: procal
 maps_service_name: maps.service
+maps_port: "{{ app_ports.maps }}"

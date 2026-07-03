@@ -17,6 +17,10 @@ WorkingDirectory={{ maps_dir }}
 # extend the baseline and its absence can never break startup.
 EnvironmentFile=/etc/procal/maps.env
 EnvironmentFile=-{{ maps_dir }}/.env
+# Next standalone reads PORT (default 3000!) and HOSTNAME from the env — pin
+# them to the app-port contract (SGs/target group expect {{ maps_port }}).
+Environment=PORT={{ maps_port }}
+Environment=HOSTNAME=0.0.0.0
 ExecStart=/usr/bin/node {{ maps_dir }}/server.js
 Restart=always
 RestartSec=3
