@@ -1,0 +1,12 @@
+---
+- name: Prepare
+  hosts: all
+  become: true
+  tasks:
+    - name: Install gnupg + dirmngr (present on real Ubuntu cloud images, absent in the molecule image)
+      apt:
+        name:
+          - gnupg
+          - dirmngr
+        state: present
+        update_cache: true

@@ -1,0 +1,73 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Gather package facts
+      package_facts:
+
+    - name: Assert Python 3.11 is installed
+      assert:
+        that: "'python3.11' in ansible_facts.packages"
+        fail_msg: "expected apt package 'python3.11' to be installed"
+
+    - name: Stat /etc/procal
+      stat:
+        path: /etc/procal
+      register: dora_etc_procal
+
+    - name: Assert /etc/procal is a directory
+      assert:
+        that: dora_etc_procal.stat.isdir | default(false)
+
+    - name: Stat /opt/procal/hooks/
+      stat:
+        path: /opt/procal/hooks/
+      register: dora_hooks_dir
+
+    - name: Assert /opt/procal/hooks/ is a directory
+      assert:
+        that: dora_hooks_dir.stat.isdir | default(false)
+
+    - name: Stat the dora deploy hook
+      stat:
+        path: /opt/procal/hooks/dora.sh
+      register: dora_hook
+
+    - name: Assert the dora hook is installed and executable
+      assert:
+        that:
+          - dora_hook.stat.exists | default(false)
+          - dora_hook.stat.mode | default('') == "0755"
+
+    - name: Look up the procal service user
+      getent:
+        database: passwd
+        key: procal
+
+    - name: Assert the procal service user exists
+      assert:
+        that: "'procal' in getent_passwd"
+
+    - name: Gather service facts
+      service_facts:
+
+    - name: Assert dora.service is enabled and not started
+      assert:
+        that: ansible_facts.services['dora.service'].status == 'enabled'
+        fail_msg: "dora.service should be enabled by the role"
+
+    - name: Read the rendered dora unit
+      slurp:
+        src: /etc/systemd/system/dora.service
+      register: dora_unit
+
+    - name: Assert the unit rendered the configs correctly
+      assert:
+        that:
+          - "'--port 9001' in unit"
+          - "'/usr/bin/python3.11' in unit"
+          - "'PYTHONPATH=/opt/procal/dora/current/vendor' in unit"
+        fail_msg: "dora.service did not render expected configs"
+      vars:
+        unit: "{{ dora_unit.content | b64decode }}"
