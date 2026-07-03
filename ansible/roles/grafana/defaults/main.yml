@@ -1,0 +1,19 @@
+---
+grafana_loki_version: "3.7.3"
+grafana_mimir_version: "3.1.2"
+grafana_tempo_version: "3.0.2"
+
+grafana_s3_bucket: group5-procal-grafana-bucket
+grafana_s3_region: ap-southeast-3
+grafana_loki_prefix: loki
+grafana_mimir_prefix: mimir
+grafana_tempo_prefix: tempo
+
+grafana_port: 3000
+grafana_loki_port: 3100
+grafana_mimir_port: 9009
+grafana_tempo_http_port: 3200
+grafana_tempo_otlp_http_port: 4318
+
+grafana_apt_key_url: https://apt.grafana.com/gpg.key
+grafana_apt_repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main"

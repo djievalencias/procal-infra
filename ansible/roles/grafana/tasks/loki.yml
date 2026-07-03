@@ -1,0 +1,54 @@
+---
+- name: Ensure the loki service user exists
+  ansible.builtin.user:
+    name: loki
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Create loki directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: loki
+    group: loki
+    mode: "0750"
+  loop:
+    - /etc/loki
+    - /var/lib/loki
+
+- name: Download and extract the Loki binary
+  ansible.builtin.unarchive:
+    src: "https://github.com/grafana/loki/releases/download/v{{ grafana_loki_version }}/loki-linux-amd64.zip"
+    dest: /usr/local/bin
+    remote_src: true
+    creates: /usr/local/bin/loki-linux-amd64
+    mode: "0755"
+
+- name: Symlink the loki binary
+  ansible.builtin.file:
+    src: /usr/local/bin/loki-linux-amd64
+    dest: /usr/local/bin/loki
+    state: link
+
+- name: Install the Loki config
+  ansible.builtin.template:
+    src: loki.yml.j2
+    dest: /etc/loki/loki.yml
+    owner: loki
+    group: loki
+    mode: "0640"
+  notify: Restart loki
+
+- name: Install the Loki systemd unit
+  ansible.builtin.template:
+    src: loki.service.j2
+    dest: /etc/systemd/system/loki.service
+    mode: "0644"
+
+- name: Enable and start Loki
+  ansible.builtin.systemd:
+    name: loki
+    enabled: true
+    state: started
+    daemon_reload: true

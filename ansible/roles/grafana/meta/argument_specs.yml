@@ -1,0 +1,25 @@
+---
+argument_specs:
+  main:
+    short_description: Self-hosted observability backend (Grafana, Loki, Mimir, Tempo).
+    description:
+      - Installs Grafana (apt) plus Loki, Mimir and Tempo (release binaries) on one host, all
+        backed by S3 (credentials via the instance IAM role). Grafana datasources for the three
+        backends are auto-provisioned.
+    options:
+      grafana_s3_bucket:
+        type: str
+        description: S3 bucket Loki/Mimir/Tempo store their data in (accessed via the instance IAM role).
+      grafana_s3_region:
+        type: str
+        default: ap-southeast-3
+        description: AWS region of the S3 bucket.
+      grafana_loki_version:
+        type: str
+        description: Loki release version to install.
+      grafana_mimir_version:
+        type: str
+        description: Mimir release version to install.
+      grafana_tempo_version:
+        type: str
+        description: Tempo release version to install.
