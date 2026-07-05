@@ -314,6 +314,7 @@ pipelines:
           oidc: true
           script:
             - export AWS_REGION=ap-southeast-3
+            - export AWS_STS_REGIONAL_ENDPOINTS=regional  # ap-southeast-3 is OPT-IN: global-endpoint STS tokens are InvalidToken there; CLI v1/botocore default to global
             - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
             - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
@@ -335,6 +336,7 @@ pipelines:
           oidc: true
           script:
             - export AWS_REGION=ap-southeast-3
+            - export AWS_STS_REGIONAL_ENDPOINTS=regional  # ap-southeast-3 is OPT-IN: global-endpoint STS tokens are InvalidToken there; CLI v1/botocore default to global
             - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
             - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
@@ -387,6 +389,7 @@ pipelines:
           oidc: true
           script:
             - export AWS_REGION=ap-southeast-3
+            - export AWS_STS_REGIONAL_ENDPOINTS=regional  # ap-southeast-3 is OPT-IN: global-endpoint STS tokens are InvalidToken there; CLI v1/botocore default to global
             - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
             - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
