@@ -321,6 +321,7 @@ pipelines:
             - curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o /tmp/smp.deb && dpkg -i /tmp/smp.deb
             - pip install --quiet ansible-core boto3 awscli
             - cd ansible && chmod go-w . && ansible-galaxy collection install -r requirements.yml  # chmod: Bitbucket's build dir is world-writable, which makes ansible IGNORE ansible.cfg (roles_path!)
+            - export ANSIBLE_ROLES_PATH="$(pwd)/roles"  # belt-and-braces: works even if cfg discovery still refuses
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit env_staging
     shared-deploy:
       - step:
@@ -341,6 +342,7 @@ pipelines:
             - curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o /tmp/smp.deb && dpkg -i /tmp/smp.deb
             - pip install --quiet ansible-core boto3 awscli
             - cd ansible && chmod go-w . && ansible-galaxy collection install -r requirements.yml  # chmod: Bitbucket's build dir is world-writable, which makes ansible IGNORE ansible.cfg (roles_path!)
+            - export ANSIBLE_ROLES_PATH="$(pwd)/roles"  # belt-and-braces: works even if cfg discovery still refuses
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/sonarqube.yml
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/bitbucket-runner.yml
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit env_shared
@@ -395,4 +397,5 @@ pipelines:
             # The promotion: record the decision, then converge the running fleet.
             - aws ssm put-parameter --name "/group5-procal/prod/${APP}/current-sha" --value "${DEPLOY_SHA}" --type String --overwrite
             - cd ansible && chmod go-w . && ansible-galaxy collection install -r requirements.yml  # chmod: Bitbucket's build dir is world-writable, which makes ansible IGNORE ansible.cfg (roles_path!)
+            - export ANSIBLE_ROLES_PATH="$(pwd)/roles"  # belt-and-braces: works even if cfg discovery still refuses
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/deploy.yml --limit "svc_${APP}:&env_prod"
