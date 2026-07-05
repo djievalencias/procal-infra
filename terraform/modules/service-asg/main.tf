@@ -158,6 +158,15 @@ resource "aws_autoscaling_group" "this" {
 
   lifecycle {
     create_before_destroy = true
+
+    # An ASG can belong to more target groups than this module knows about:
+    # prod's dora ASG is also attached to the internal ALB's target group via a
+    # standalone aws_autoscaling_attachment in envs/prod/edge.tf. Mixing an
+    # inline target_group_arns with aws_autoscaling_attachment is a documented
+    # conflict — without this, every plan wants to strip the externally-attached
+    # target group (i.e. detach dora from the internal ALB). Ignore it so the
+    # attachment stays authoritative for the extras.
+    ignore_changes = [target_group_arns]
   }
 }
 
