@@ -16,6 +16,10 @@ module "atlantis_ec2" {
   security_group_ids          = [module.network.sg_atlantis_id]
   instance_profile_name       = var.atlantis_instance_profile_name
   associate_public_ip_address = true
+  # Service tag for inventory grouping ONLY (svc_atlantis) — atlantis is
+  # deliberately NOT in the shared-deploy provisioning sweep: it rides the
+  # mentor-owned learner-atlantis-role profile and its own user_data.
+  tags = { Service = "atlantis" }
   user_data = templatefile("${path.module}/templates/atlantis-bootstrap.sh.tftpl", {
     atlantis_version   = var.atlantis_version
     atlantis_hostname  = var.atlantis_hostname

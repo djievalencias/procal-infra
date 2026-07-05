@@ -345,7 +345,7 @@ pipelines:
             - export ANSIBLE_ROLES_PATH="$(pwd)/roles"  # belt-and-braces: works even if cfg discovery still refuses
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/sonarqube.yml
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/bitbucket-runner.yml
-            - ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit 'env_shared:!svc_atlantis'  # atlantis rides the mentor-owned learner-atlantis-role (hard rule: never touch) and is user_data-managed — not ours to provision
+            - ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit 'svc_grafana:svc_sonarqube:svc_bitbucket_runner'  # atlantis rides the mentor-owned learner-atlantis-role (hard rule: never touch) and is user_data-managed — not ours to provision
     prod-bake:
       - step:
           name: bake group5-procal-app AMI (prod)
