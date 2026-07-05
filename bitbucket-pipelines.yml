@@ -389,13 +389,26 @@ pipelines:
           oidc: true
           script:
             - export AWS_REGION=ap-southeast-3
-            - export AWS_STS_REGIONAL_ENDPOINTS=regional  # ap-southeast-3 is OPT-IN: global-endpoint STS tokens are InvalidToken there; CLI v1/botocore default to global
-            - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
-            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
-            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
             - apt-get update && apt-get install -y --no-install-recommends curl unzip
             - curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o /tmp/smp.deb && dpkg -i /tmp/smp.deb
             - pip install --quiet ansible-core boto3 awscli
+            # EXPLICIT regional STS exchange -> static env creds. ap-southeast-3 is
+            # an opt-in region where global-endpoint (v1) STS tokens are InvalidToken,
+            # and the CLI-v1 web-identity provider kept minting them regardless of
+            # AWS_STS_REGIONAL_ENDPOINTS. One unsigned call to the regional endpoint
+            # yields a v2 token every downstream tool (CLI + ansible/boto3) can use.
+            - >-
+              aws sts assume-role-with-web-identity
+              --endpoint-url https://sts.ap-southeast-3.amazonaws.com
+              --region ap-southeast-3
+              --role-arn arn:aws:iam::092201262369:role/learner-atlantis-role
+              --role-session-name prod-deploy
+              --web-identity-token file:///tmp/web-identity-token
+              --duration-seconds 3600 --output json > /tmp/creds.json
+            - export AWS_ACCESS_KEY_ID=$(python3 -c "import json;print(json.load(open('/tmp/creds.json'))['Credentials']['AccessKeyId'])")
+            - export AWS_SECRET_ACCESS_KEY=$(python3 -c "import json;print(json.load(open('/tmp/creds.json'))['Credentials']['SecretAccessKey'])")
+            - export AWS_SESSION_TOKEN=$(python3 -c "import json;print(json.load(open('/tmp/creds.json'))['Credentials']['SessionToken'])")
             # Fail fast BEFORE touching the pointer or any host. Sanitize the
             # dialog inputs first — an invisible trailing newline/space pasted
             # into a variable malforms the signed S3 request (bare 400).
