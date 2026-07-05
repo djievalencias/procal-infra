@@ -9,6 +9,10 @@ Wants=network-online.target
 [Service]
 User={{ bitbucket_runner_user }}
 WorkingDirectory={{ bitbucket_runner_dir }}/%i
+# Pin the runner's Java to Temurin 25 (start.sh execs plain `java`; runner 6.x
+# needs class file 69, newer than any Jammy openjdk).
+Environment=JAVA_HOME=/usr/lib/jvm/temurin-25-jre-amd64
+Environment=PATH=/usr/lib/jvm/temurin-25-jre-amd64/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart={{ bitbucket_runner_dir }}/%i/start-runner.sh
 Restart=always
 RestartSec=15

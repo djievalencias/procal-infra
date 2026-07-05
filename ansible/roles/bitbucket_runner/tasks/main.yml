@@ -4,9 +4,9 @@
 # SonarJS needs Node to analyze TS/JS. Registration (OAuth creds) is the ONE
 # manual step — see the wrapper script this role installs.
 
-- name: Install JRE 17 and unzip
+- name: Install unzip
   ansible.builtin.apt:
-    name: [openjdk-17-jre-headless, unzip]
+    name: unzip
     update_cache: true
     state: present
 
@@ -31,6 +31,30 @@
 - name: Install Node.js (SonarJS analyzer requirement)
   ansible.builtin.apt:
     name: nodejs
+    state: present
+    update_cache: true
+
+# Runner 6.x is compiled for Java 25 (class file 69) — Jammy's openjdk tops out
+# at 21, so use Adoptium's Temurin. The sonar-scanner CLI is unaffected (the
+# linux-x64 zip bundles its own JRE).
+- name: Add Adoptium signing key
+  ansible.builtin.get_url:
+    url: https://packages.adoptium.net/artifactory/api/gpg/key/public
+    dest: /etc/apt/keyrings/adoptium.asc
+    mode: "0644"
+
+- name: Add Adoptium repo
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [signed-by=/etc/apt/keyrings/adoptium.asc]
+      https://packages.adoptium.net/artifactory/deb
+      {{ ansible_distribution_release }} main
+    filename: adoptium
+    state: present
+
+- name: Install Temurin 25 JRE (the runner's Java)
+  ansible.builtin.apt:
+    name: temurin-25-jre
     state: present
     update_cache: true
 
