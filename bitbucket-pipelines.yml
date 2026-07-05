@@ -393,9 +393,13 @@ pipelines:
             - apt-get update && apt-get install -y --no-install-recommends curl unzip
             - curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o /tmp/smp.deb && dpkg -i /tmp/smp.deb
             - pip install --quiet ansible-core boto3 awscli
-            # Fail fast BEFORE touching the pointer or any host.
+            # Fail fast BEFORE touching the pointer or any host. Sanitize the
+            # dialog inputs first — an invisible trailing newline/space pasted
+            # into a variable malforms the signed S3 request (bare 400).
+            - APP="$(printf %s "$APP" | tr -d '[:space:]')"; DEPLOY_SHA="$(printf %s "$DEPLOY_SHA" | tr -d '[:space:]')"
             - test -n "$DEPLOY_SHA" || { echo "DEPLOY_SHA is required (the artifact version id to promote)"; exit 1; }
-            - aws s3api head-object --bucket group5-procal-artifacts --key "${APP}/${DEPLOY_SHA}.tar.gz" || { echo "artifact ${APP}/${DEPLOY_SHA}.tar.gz not found in the artifacts bucket"; exit 1; }
+            - echo "promoting APP=[${APP}] DEPLOY_SHA=[${DEPLOY_SHA}]"; aws sts get-caller-identity --query Arn --output text
+            - aws s3api head-object --bucket group5-procal-artifacts --key "${APP}/${DEPLOY_SHA}.tar.gz" || { echo "artifact ${APP}/${DEPLOY_SHA}.tar.gz not found; bucket listing for ${APP}/:"; aws s3 ls "s3://group5-procal-artifacts/${APP}/" || true; exit 1; }
             # The promotion: record the decision, then converge the running fleet.
             - aws ssm put-parameter --name "/group5-procal/prod/${APP}/current-sha" --value "${DEPLOY_SHA}" --type String --overwrite
             - cd ansible && chmod go-w . && ansible-galaxy collection install -r requirements.yml  # chmod: Bitbucket's build dir is world-writable, which makes ansible IGNORE ansible.cfg (roles_path!)
