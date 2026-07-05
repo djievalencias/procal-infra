@@ -13,7 +13,7 @@ mock_provider "aws" {
 variables {
   env             = "staging"
   queue_arn       = "arn:aws:sqs:ap-southeast-3:092201262369:group5-procal-staging-boots-notifications"
-  smtp_secret_arn = "arn:aws:secretsmanager:ap-southeast-3:092201262369:secret:group5-procal-staging-smtp-AbCdEf"
+  maps_url        = "https://group5-procal-staging.private.devopsinstitute.id"
 }
 
 run "function_shape" {

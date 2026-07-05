@@ -3,8 +3,9 @@
 # Terraform owns the function's existence and config; the boots-learner-5 pipeline
 # owns the code via update-function-code. The function ships with a placeholder zip
 # and lifecycle.ignore_changes keeps apply from reverting the pipeline's deploys.
-# One per env, triggered by that env's SQS queue. Not in the VPC (needs public
-# SMTP egress).
+# One per env, triggered by that env's SQS queue. Not in the VPC. Sending is
+# the SES v2 API authenticated by this exec role — there are NO SMTP
+# credentials anywhere (the app's config.go: "no SMTP credential to fetch").
 
 data "aws_caller_identity" "current" {}
 
@@ -53,12 +54,6 @@ data "aws_iam_policy_document" "exec" {
     actions   = ["ses:SendEmail", "ses:SendRawEmail"]
     resources = ["*"]
   }
-  statement {
-    sid       = "ReadSmtpSecret"
-    effect    = "Allow"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = [var.smtp_secret_arn]
-  }
 }
 
 resource "aws_iam_policy" "exec" {
@@ -88,8 +83,10 @@ resource "aws_lambda_function" "boots" {
 
   environment {
     variables = {
+      APP_ENV           = var.env
       SMTP_FROM_ADDRESS = var.smtp_from
-      SMTP_SECRET_ARN   = var.smtp_secret_arn
+      SMTP_FROM_NAME    = var.smtp_from_name
+      MAPS_URL          = var.maps_url # approval-email deep-link base
       # Never set AWS_REGION (reserved by the Lambda runtime).
     }
   }

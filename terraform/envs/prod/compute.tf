@@ -30,16 +30,13 @@ module "dora_asg" {
   user_data             = local.dora_user_data
 }
 
-#
-# boots Lambda — the module is BUILT + tested (../../modules/boots, owned by P1).
-# Left COMMENTED until P3's sns-sqs queue + the SMTP secret exist and are exported
-# from the shared outputs. Uncomment then — nothing else changes: the function is
-# created with a placeholder zip and lifecycle.ignore_changes keeps the
-# boots-learner-5 pipeline (`update-function-code`) as the owner of the CODE.
-#
-# module "boots" {
-#   source          = "../../modules/boots"
-#   env             = local.env
-#   queue_arn       = data.terraform_remote_state.shared.outputs.boots_queue_arn        # P3: output of modules/sns-sqs
-#   smtp_secret_arn = data.terraform_remote_state.shared.outputs.boots_smtp_secret_arn  # P3: output of shared/secrets.tf
-# }
+# boots email-worker Lambda — consumes this env's boots-notifications queue and
+# sends via the SES v2 API (exec-role auth; no SMTP credentials — see
+# modules/boots). Code is owned by the boots-learner-5 pipeline
+# (update-function-code); Terraform ships a placeholder zip and ignores code drift.
+module "boots" {
+  source    = "../../modules/boots"
+  env       = var.env
+  queue_arn = module.events.queue_arns["boots-notifications"]
+  maps_url  = "https://group5-procal.devopsinstitute.id"
+}

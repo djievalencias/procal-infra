@@ -8,15 +8,21 @@ variable "queue_arn" {
   description = "ARN of this env's boots SQS notifications queue (from P3's sns-sqs module)."
 }
 
-variable "smtp_secret_arn" {
-  type        = string
-  description = "ARN of the Secrets Manager secret holding the SMTP credentials boots reads at runtime."
-}
-
 variable "smtp_from" {
   type        = string
   default     = "dedrick26@dev1.idserve.net"
   description = "Verified SES From address boots sends mail as."
+}
+
+variable "smtp_from_name" {
+  type        = string
+  default     = "Project Cost Calculator"
+  description = "Display name on outgoing mail."
+}
+
+variable "maps_url" {
+  type        = string
+  description = "Base URL for approval-email deep links (this env's maps)."
 }
 
 variable "batch_size" {
