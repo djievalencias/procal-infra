@@ -13,6 +13,9 @@ locals {
     "AWS_REGION=${local.app_region}",
     # pull-and-restart.sh health gate: deploy fails loudly if this never 200s.
     "HEALTH_URL=http://127.0.0.1:5173/health",
+    # maps (Next.js) server-side-fetches dora; prod dora is behind the internal
+    # ALB (real ACM cert), not localhost. Without this maps ECONNREFUSEs :8000.
+    "DORA_INTERNAL_URL=https://group5-procal-intalb.devopsinstitute.id",
   ])
 
   dora_env_lines = join("\n", [
