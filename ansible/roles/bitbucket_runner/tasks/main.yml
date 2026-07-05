@@ -105,3 +105,57 @@
 - name: Reload systemd (instances are enabled manually after registration)
   ansible.builtin.systemd:
     daemon_reload: true
+
+# ── Self-revive from the bootstrap-owned registration secret ─────────────────
+# The lookup runs on the CONTROLLER (the shared-deploy lane's learner-atlantis
+# creds, or whoever runs the playbook) — the box's instance role needs nothing.
+# Secret absent / unreadable / missing a repo key => that repo stays in manual
+# paste mode; present => wrapper is rendered, runner downloaded, unit started.
+
+- name: Fetch the registration secret (absent = manual mode)
+  ansible.builtin.set_fact:
+    bitbucket_runner_reg: >-
+      {{ lookup('amazon.aws.aws_secret', bitbucket_runner_registration_secret,
+                region='ap-southeast-3', on_missing='skip', on_denied='skip')
+         | default('{}', true) | from_json }}
+  run_once: true
+
+- name: Download the runner release for registered repos
+  ansible.builtin.shell:
+    cmd: >-
+      sudo -u {{ bitbucket_runner_user }} bash -c
+      "cd {{ bitbucket_runner_dir }}/{{ item }} &&
+       curl -fsSL https://product-downloads.atlassian.com/software/bitbucket/pipelines/atlassian-bitbucket-pipelines-runner-{{
+         bitbucket_runner_version }}.tar.gz -o r.tgz &&
+       mkdir -p atlassian-bitbucket-pipelines-runner &&
+       tar -xzf r.tgz -C atlassian-bitbucket-pipelines-runner && rm r.tgz"
+    creates: "{{ bitbucket_runner_dir }}/{{ item }}/atlassian-bitbucket-pipelines-runner"
+  loop: "{{ bitbucket_runner_repos }}"
+  when: bitbucket_runner_reg[item] is defined
+
+- name: Render wrappers from the registration secret
+  ansible.builtin.copy:
+    dest: "{{ bitbucket_runner_dir }}/{{ item }}/start-runner.sh"
+    owner: "{{ bitbucket_runner_user }}"
+    group: "{{ bitbucket_runner_user }}"
+    mode: "0700"
+    content: |
+      #!/usr/bin/env bash
+      # Rendered from Secrets Manager ({{ bitbucket_runner_registration_secret }})
+      # — do NOT edit; update the secret and re-run the bitbucket-runner playbook.
+      set -euo pipefail
+      cd "$(dirname "$0")/atlassian-bitbucket-pipelines-runner/bin"
+      exec {{ bitbucket_runner_reg[item] }}
+  loop: "{{ bitbucket_runner_repos }}"
+  when: bitbucket_runner_reg[item] is defined
+  register: bitbucket_runner_wrappers
+
+- name: Enable + (re)start registered runners
+  ansible.builtin.systemd:
+    name: "bitbucket-runner@{{ item.item }}"
+    enabled: true
+    state: "{{ item.changed | ternary('restarted', 'started') }}"
+  loop: "{{ bitbucket_runner_wrappers.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: not (item.skipped | default(false))
