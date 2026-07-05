@@ -166,7 +166,8 @@ resource "aws_vpc_security_group_egress_rule" "prod_pubalb_all" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# prod internal ALB: 8000 from maps
+# prod internal ALB: 443 from maps (the ALB's HTTPS listener; it forwards to
+# dora's :8000 target group — that hop is prod_dora_from_internal_alb below).
 resource "aws_security_group" "prod_internal_alb" {
   name        = "${local.name}-prod-internal-alb-sg"
   description = "prod internal ALB ingress from maps (private maps to dora)."
@@ -174,12 +175,15 @@ resource "aws_security_group" "prod_internal_alb" {
   tags        = merge(local.tags, { Name = "${local.name}-prod-internal-alb-sg", Environment = "prod" })
 }
 resource "aws_vpc_security_group_ingress_rule" "prod_internal_alb_from_maps" {
-  security_group_id            = aws_security_group.prod_internal_alb.id
-  ip_protocol                  = "tcp"
-  from_port                    = 8000
-  to_port                      = 8000
+  security_group_id = aws_security_group.prod_internal_alb.id
+  ip_protocol       = "tcp"
+  # maps reaches dora via DORA_INTERNAL_URL=https://...intalb..., so it connects
+  # to the ALB's 443 HTTPS listener — NOT 8000 (that's the ALB->dora target
+  # port). The old 8000 rule dropped maps' SYN to :443 → Next.js SSR timeout.
+  from_port                    = 443
+  to_port                      = 443
   referenced_security_group_id = aws_security_group.prod_maps.id
-  description                  = "internal ALB :8000 from maps"
+  description                  = "internal ALB :443 (HTTPS) from maps"
 }
 resource "aws_vpc_security_group_egress_rule" "prod_internal_alb_all" {
   security_group_id = aws_security_group.prod_internal_alb.id
