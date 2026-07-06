@@ -10,7 +10,7 @@ module "grafana_bucket" {
 }
 
 resource "aws_route53_record" "grafana" {
-  zone_id = data.aws_route53_zone.private.zone_id
+  zone_id = aws_route53_zone.private.zone_id
   type    = "A"
   ttl     = 300
   name    = "${var.name_prefix}-grafana.private.devopsinstitute.id"
