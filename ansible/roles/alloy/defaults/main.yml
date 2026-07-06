@@ -6,13 +6,26 @@ alloy_loki_url: "http://{{ observability_host }}:{{ observability_ports.loki }}/
 alloy_mimir_url: "http://{{ observability_host }}:{{ observability_ports.mimir }}/api/v1/push"
 alloy_tempo_otlp_http_url: "http://{{ observability_host }}:{{ observability_ports.tempo_otlp }}/v1/traces"
 
-alloy_project: "{{ ec2_tags.Project }}"
-alloy_env: "{{ ec2_tags.Environment }}"
-alloy_app: "{{ ec2_tags.Service }}"
+# Identity labels. Two sources, one per consumption path (see the App deploy
+# model): the PUSH path (staging/shared, aws_ec2 inventory) has ec2_tags; the
+# BAKE path (Packer) has NO inventory, and identity is unknowable at bake time
+# — the baked config falls back to sys.env() reading /etc/alloy/endpoints.env,
+# which user_data writes at first boot. (Both `| mandatory` and a bare
+# `ec2_tags.X` explode at bake — ec2_tags itself is undefined there, so the
+# whole chain needs defaults.)
+alloy_project: "{{ (ec2_tags | default({})).Project | default('procal') }}"
+alloy_env: "{{ (ec2_tags | default({})).Environment | default('') }}"
+alloy_app: "{{ (ec2_tags | default({})).Service | default('') }}"
 
 alloy_service_name: "{{ alloy_app }}"
 alloy_metrics_services: [maps, dora]
-alloy_app_port: "{{ app_ports[alloy_service_name] | mandatory }}"
+# Empty at bake (service unknown) — the baked config reads APP_PORT from
+# endpoints.env at runtime instead.
+alloy_app_port: "{{ app_ports[alloy_service_name] | default('') }}"
+# Gate for app-metrics scraping + the OTLP trace receiver. Tag-derived on the
+# push path; bake.yml forces true (the app AMI only ever serves maps|dora,
+# both metrics services).
+alloy_scrape_app_metrics: "{{ (alloy_service_name | default('')) in alloy_metrics_services }}"
 alloy_tempo_otlp_http_port: "{{ observability_ports.tempo_otlp }}"
 
 # Journal units whose logs we ship (each box sends whichever of these exist on it).

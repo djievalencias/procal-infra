@@ -38,6 +38,7 @@ locals {
 
   maps_user_data = templatefile("${path.module}/templates/app-user-data.sh.tftpl", {
     app                = "maps"
+    app_port           = "5173" # alloy scrapes /metrics here (endpoints.env APP_PORT)
     env                = var.env
     app_env            = local.maps_env_lines
     loki_url           = var.loki_url
@@ -47,6 +48,7 @@ locals {
 
   dora_user_data = templatefile("${path.module}/templates/app-user-data.sh.tftpl", {
     app                = "dora"
+    app_port           = "8000" # alloy scrapes /metrics here (endpoints.env APP_PORT)
     env                = var.env
     app_env            = local.dora_env_lines
     loki_url           = var.loki_url

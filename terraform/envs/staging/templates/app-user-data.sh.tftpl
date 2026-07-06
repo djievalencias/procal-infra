@@ -29,6 +29,7 @@ chmod 0644 /etc/procal/${app}.env
 cat >/etc/alloy/endpoints.env <<'ALLOY_ENV'
 ENV=${env}
 APP=${app}
+APP_PORT=${app_port}
 LOKI_URL=${loki_url}
 MIMIR_URL=${mimir_url}
 ALLOY_ENV

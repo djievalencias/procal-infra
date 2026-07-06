@@ -25,12 +25,15 @@ prometheus.scrape "node" {
   scrape_interval = "60s"
 }
 
-{% if (alloy_service_name | default('')) in alloy_metrics_services %}
+{% if alloy_scrape_app_metrics | bool %}
 // ## Application metrics (app boxes only)
 prometheus.scrape "app" {
   targets = [
     {
-      __address__ = "127.0.0.1:{{ alloy_app_port }}",
+      // Port from the runtime env file when baked (APP_PORT, seeded by
+      // user_data at first boot), from the templated tag lookup when pushed.
+      // ":0" fallback keeps the config loadable if neither exists.
+      __address__ = "127.0.0.1:" + coalesce(sys.env("APP_PORT"), "{{ alloy_app_port }}", "0"),
       instance    = constants.hostname,
     },
   ]
@@ -72,9 +75,12 @@ prometheus.remote_write "self_hosted" {
   }
 
   external_labels = {
+    // Runtime env file first (baked AMIs get identity at first boot via
+    // user_data -> /etc/alloy/endpoints.env), templated tag value second
+    // (push path), "unknown" so the label always exists.
     project = "{{ alloy_project }}",
-    env   = "{{ alloy_env }}",
-    service = "{{ alloy_app }}"
+    env     = coalesce(sys.env("ENV"), "{{ alloy_env }}", "unknown"),
+    service = coalesce(sys.env("APP"), "{{ alloy_app }}", "unknown"),
   }
 }
 
@@ -107,9 +113,10 @@ loki.source.journal "system" {
   forward_to     = [loki.process.pipeline.receiver]
 
   labels = {
+    // Same precedence as the mimir external_labels above.
     project = "{{ alloy_project }}",
-    env   = "{{ alloy_env }}",
-    service = "{{ alloy_app }}",
+    env     = coalesce(sys.env("ENV"), "{{ alloy_env }}", "unknown"),
+    service = coalesce(sys.env("APP"), "{{ alloy_app }}", "unknown"),
   }
 }
 
@@ -171,7 +178,7 @@ loki.write "self_hosted" {
 }
 
 
-{% if (alloy_service_name | default('')) in alloy_metrics_services %}
+{% if alloy_scrape_app_metrics | bool %}
 // # Traces / Tempo (app boxes only)
 otelcol.receiver.otlp "default" {
   http {

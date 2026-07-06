@@ -23,6 +23,26 @@
     state: present
     update_cache: true
 
+- name: Alloy service drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/alloy.service.d
+    state: directory
+    mode: "0755"
+
+- name: Load the runtime identity env into the alloy service
+  # Baked AMIs carry an identity-free config: the box's identity (ENV / APP /
+  # APP_PORT) lands in /etc/alloy/endpoints.env at first boot via user_data,
+  # and sys.env() in config.alloy reads it from the service's environment.
+  # The "-" prefix makes the file optional — shared boxes (grafana/sonarqube/
+  # runner) have no endpoints.env and use the tag-templated values instead.
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/alloy.service.d/10-endpoints-env.conf
+    content: |
+      [Service]
+      EnvironmentFile=-/etc/alloy/endpoints.env
+    mode: "0644"
+  notify: Restart alloy
+
 - name: Install the Alloy config
   ansible.builtin.template:
     src: config.alloy.j2
