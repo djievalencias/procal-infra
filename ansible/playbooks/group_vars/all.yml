@@ -1,5 +1,10 @@
 ---
-app_ports: { maps: 5173, dora: 8000 }
+app_ports:
+  maps: 5173
+  dora: 8000
+  grafana: 3000
+  sonarqube: 9000
+  atlantis: 4141
 artifacts_bucket: group5-procal-artifacts
 
 # Observability backend contract — shared by the grafana role (listens on these
