@@ -1,0 +1,30 @@
+---
+alloy_apt_key_url: https://apt.grafana.com/gpg.key
+alloy_apt_repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main"
+
+alloy_loki_url: "http://group5-procal-grafana.private.devopsinstitute.id:3100/loki/api/v1/push"
+alloy_mimir_url: "http://group5-procal-grafana.private.devopsinstitute.id:9009/api/v1/push"
+alloy_tempo_otlp_http_url: "http://group5-procal-grafana.private.devopsinstitute.id:4318/v1/traces"
+
+alloy_project: "{{ ec2_tags.Project | mandatory }}"
+alloy_env: "{{ ec2_tags.Environment | mandatory }}"
+alloy_app: "{{ ec2_tags.Service | mandatory }}"
+
+alloy_service_name: "{{ alloy_app }}"
+alloy_app_port: "{{ app_ports[alloy_service_name] | mandatory }}"
+alloy_tempo_otlp_http_port: 4318
+
+# Journal units whose logs we ship (each box sends whichever of these exist on it).
+# Keeps service logs, filters out systemd/kernel noise.
+alloy_journal_units:
+  - maps.service
+  - dora.service
+  - nginx.service
+  - alloy.service
+  - procal-boot.service
+  - grafana-server.service
+  - loki.service
+  - mimir.service
+  - tempo.service
+  - sonarqube.service
+  - atlantis.service

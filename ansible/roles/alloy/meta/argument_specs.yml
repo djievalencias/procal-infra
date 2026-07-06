@@ -1,0 +1,54 @@
+---
+argument_specs:
+  main:
+    short_description: Grafana Alloy agent — ships logs, metrics and traces to the observability backend.
+    description:
+      - Installs Grafana Alloy (apt) on every box and templates its config. Host metrics
+        (cpu/disk/filesystem/memory/network) ship from every box to Mimir; journald logs from the
+        units in alloy_journal_units ship to Loki; app /metrics scraping and the OTLP trace
+        receiver are enabled only on boxes whose service tag appears in app_ports.
+      - Expects the aws_ec2 inventory (ec2_tags hostvar) for the Project/Environment/Service
+        labels, and pushes over plain HTTP inside the private VPC.
+    options:
+      app_ports:
+        type: dict
+        required: true
+        description: Map of service name to local app port (from group_vars). Gates app-metrics scraping and traces, and provides the scrape port.
+      alloy_loki_url:
+        type: str
+        description: Loki push endpoint on the grafana box.
+      alloy_mimir_url:
+        type: str
+        description: Mimir remote_write endpoint on the grafana box.
+      alloy_tempo_otlp_http_url:
+        type: str
+        description: Tempo OTLP/HTTP traces endpoint on the grafana box.
+      alloy_project:
+        type: str
+        description: Project label on all logs/metrics. Derived from the EC2 Project tag; fails if the tag is missing.
+      alloy_env:
+        type: str
+        description: Environment label (staging/prod/shared). Derived from the EC2 Environment tag; fails if the tag is missing.
+      alloy_app:
+        type: str
+        description: Service label on all logs/metrics. Derived from the EC2 Service tag; fails if the tag is missing.
+      alloy_service_name:
+        type: str
+        description: The box's service name used for the app_ports gate. Derived from the EC2 Service tag.
+      alloy_app_port:
+        type: str
+        description: Local port alloy scrapes /metrics from on app boxes. Looked up as app_ports[alloy_service_name]; only evaluated on app boxes.
+      alloy_tempo_otlp_http_port:
+        type: int
+        default: 4318
+        description: Local port the gated OTLP/HTTP trace receiver listens on (127.0.0.1) on app boxes.
+      alloy_journal_units:
+        type: list
+        elements: str
+        description: Systemd units whose journald logs ship to Loki; every other unit's logs are dropped. Each box sends whichever of these exist on it.
+      alloy_apt_key_url:
+        type: str
+        description: Grafana apt signing key URL.
+      alloy_apt_repo:
+        type: str
+        description: Grafana apt repository line (signed-by the key above).
