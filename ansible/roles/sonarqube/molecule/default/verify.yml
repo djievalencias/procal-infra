@@ -1,0 +1,127 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Gather package facts
+      ansible.builtin.package_facts:
+
+    - name: Assert Java is installed
+      ansible.builtin.assert:
+        that: "'openjdk-17-jre-headless' in ansible_facts.packages"
+        fail_msg: "expected apt package 'openjdk-17-jre-headless' to be installed"
+
+    - name: Look up the sonarqube group
+      ansible.builtin.getent:
+        database: group
+        key: sonarqube
+
+    - name: Look up the sonarqube user
+      ansible.builtin.getent:
+        database: passwd
+        key: sonarqube
+
+    - name: Assert the sonarqube user and group exist
+      ansible.builtin.assert:
+        that:
+          - "'sonarqube' in getent_passwd"
+          - "'sonarqube' in getent_group"
+
+    - name: Stat the sonarqube directories
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      register: sonarqube_dirs
+      loop:
+        - /opt/sonarqube
+        - /opt/sonarqube/data
+        - /opt/sonarqube/temp
+
+    - name: Assert the sonarqube directories exist
+      ansible.builtin.assert:
+        that: item.stat.isdir | default(false)
+        fail_msg: "expected {{ item.item }} to be a directory"
+      loop: "{{ sonarqube_dirs.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Read the limits file
+      ansible.builtin.slurp:
+        src: /etc/security/limits.d/sonarqube.conf
+      register: sonarqube_limits_raw
+
+    - name: Assert the ulimits are set for the sonarqube user
+      ansible.builtin.assert:
+        that:
+          - "'nofile' in limits and '131072' in limits"
+          - "'nproc' in limits and '8192' in limits"
+        fail_msg: "limits.d/sonarqube.conf missing expected nofile/nproc entries"
+      vars:
+        limits: "{{ sonarqube_limits_raw.content | b64decode }}"
+
+    - name: Stat the data-volume prepare script
+      ansible.builtin.stat:
+        path: /usr/local/bin/sonarqube-prepare-data.sh
+      register: sonarqube_prepare_script
+
+    - name: Read the data-volume prepare script
+      ansible.builtin.slurp:
+        src: /usr/local/bin/sonarqube-prepare-data.sh
+      register: sonarqube_prepare_script_raw
+
+    - name: Assert the prepare script is installed, executable, and formats the volume
+      ansible.builtin.assert:
+        that:
+          - sonarqube_prepare_script.stat.exists | default(false)
+          - sonarqube_prepare_script.stat.mode | default('') == '0750'
+          - "'mkfs.xfs' in script"
+        fail_msg: "prepare-data script missing, wrong mode, or missing mkfs.xfs"
+      vars:
+        script: "{{ sonarqube_prepare_script_raw.content | b64decode }}"
+
+    - name: Stat the data-volume prepare unit
+      ansible.builtin.stat:
+        path: /etc/systemd/system/sonarqube-prepare-data.service
+      register: sonarqube_prepare_unit
+
+    - name: Assert the prepare-data unit is installed
+      ansible.builtin.assert:
+        that: sonarqube_prepare_unit.stat.exists | default(false)
+
+    - name: Read the rendered sonar.properties
+      ansible.builtin.slurp:
+        src: /opt/sonarqube/server/conf/sonar.properties
+      register: sonarqube_props_raw
+
+    - name: Assert sonar.properties renders the H2 defaults (no JDBC)
+      ansible.builtin.assert:
+        that:
+          - "'sonar.web.port=9000' in props"
+          - "'sonar.path.data=/opt/sonarqube/data' in props"
+          - "'sonar.jdbc.url' not in props"
+        fail_msg: "sonar.properties did not render the expected H2 defaults"
+      vars:
+        props: "{{ sonarqube_props_raw.content | b64decode }}"
+
+    - name: Read the rendered sonarqube unit
+      ansible.builtin.slurp:
+        src: /etc/systemd/system/sonarqube.service
+      register: sonarqube_unit_raw
+
+    - name: Assert the sonarqube unit rendered correctly
+      ansible.builtin.assert:
+        that:
+          - "'sonar.sh console' in unit"
+          - "'Requires=sonarqube-prepare-data.service' in unit"
+        fail_msg: "sonarqube.service did not render expected ExecStart/Requires"
+      vars:
+        unit: "{{ sonarqube_unit_raw.content | b64decode }}"
+
+    - name: Gather service facts
+      ansible.builtin.service_facts:
+
+    - name: Assert sonarqube is enabled but not started
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['sonarqube.service'].status == 'enabled'
+          - ansible_facts.services['sonarqube.service'].state != 'running'
+        fail_msg: "sonarqube.service should be enabled and (in tests) not running"

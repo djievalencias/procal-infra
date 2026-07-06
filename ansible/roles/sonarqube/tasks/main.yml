@@ -116,5 +116,5 @@
   systemd:
     name: sonarqube
     enabled: true
-    state: started
+    state: "{{ sonarqube_service_state }}"
     daemon_reload: true

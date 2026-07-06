@@ -11,6 +11,4 @@ sonarqube_temp_dir: "/opt/sonarqube/temp"
 
 sonarqube_data_device: "/dev/sdf"
 
-sonarqube_db_url: ""
-sonarqube_db_username: "sonarqube"
-sonarqube_db_password: ""
+sonarqube_service_state: "started"
