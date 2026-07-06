@@ -76,6 +76,7 @@ pipelines:
                 - cd ansible/roles/base && molecule test
                 - cd ../deploy && molecule test
                 - cd ../dora && molecule test --all
+                - cd ../sonarqube && molecule test
           - step:
               name: trivy (secret + misconfig)
               image: alpine:3.20
