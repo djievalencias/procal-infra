@@ -446,6 +446,34 @@ resource "aws_vpc_security_group_ingress_rule" "grafana_http" {
   cidr_ipv4         = var.staging_vpn_cidr
   description       = "HTTP from the VPN (nginx redirects to HTTPS)."
 }
+
+resource "aws_vpc_security_group_ingress_rule" "grafana_loki_push" {
+  security_group_id = aws_security_group.grafana.id
+  ip_protocol       = "tcp"
+  from_port         = 3100
+  to_port           = 3100
+  cidr_ipv4         = var.vpc_cidr
+  description       = "Loki log push from alloy agents in the VPC."
+}
+
+resource "aws_vpc_security_group_ingress_rule" "grafana_mimir_push" {
+  security_group_id = aws_security_group.grafana.id
+  ip_protocol       = "tcp"
+  from_port         = 9009
+  to_port           = 9009
+  cidr_ipv4         = var.vpc_cidr
+  description       = "Mimir metric remote-write from alloy agents in the VPC."
+}
+
+resource "aws_vpc_security_group_ingress_rule" "grafana_tempo_otlp_push" {
+  security_group_id = aws_security_group.grafana.id
+  ip_protocol       = "tcp"
+  from_port         = 4318
+  to_port           = 4318
+  cidr_ipv4         = var.vpc_cidr
+  description       = "Tempo OTLP HTTP trace push from alloy agents in the VPC."
+}
+
 resource "aws_vpc_security_group_egress_rule" "grafana" {
   security_group_id = aws_security_group.grafana.id
   ip_protocol       = "-1"

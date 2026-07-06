@@ -1,0 +1,21 @@
+{# VERIFY against Tempo {{ grafana_tempo_version }} docs before a live run — storage/receiver config is version-sensitive. #}
+server:
+  http_listen_port: {{ grafana_tempo_http_port }}
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        http:
+          endpoint: "0.0.0.0:{{ grafana_tempo_otlp_http_port }}"
+
+storage:
+  trace:
+    backend: s3
+    s3:
+      bucket: {{ grafana_s3_bucket }}
+      prefix: {{ grafana_tempo_prefix }}
+      endpoint: s3.{{ grafana_s3_region }}.amazonaws.com
+      region: {{ grafana_s3_region }}
+    wal:
+      path: /var/lib/tempo/wal

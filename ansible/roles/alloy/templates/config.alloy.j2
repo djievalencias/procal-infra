@@ -1,0 +1,201 @@
+logging {
+  level = "info"
+  format = "logfmt"
+}
+
+// # Metrics / Mimir
+// ## System metrics (every box)
+prometheus.exporter.unix "node" {
+  set_collectors = ["cpu", "diskstats", "filesystem", "meminfo", "netdev", "time"]
+}
+
+discovery.relabel "node" {
+  targets = prometheus.exporter.unix.node.targets
+
+  rule {
+    target_label = "instance"
+    replacement  = constants.hostname
+  }
+}
+
+prometheus.scrape "node" {
+  targets         = discovery.relabel.node.output
+  forward_to      = [prometheus.relabel.app_safety.receiver]
+  job_name        = "integrations/unix"
+  scrape_interval = "60s"
+}
+
+{% if (alloy_service_name | default('')) in alloy_metrics_services %}
+// ## Application metrics (app boxes only)
+prometheus.scrape "app" {
+  targets = [
+    {
+      __address__ = "127.0.0.1:{{ alloy_app_port }}",
+      instance    = constants.hostname,
+    },
+  ]
+  forward_to      = [prometheus.relabel.app_safety.receiver]
+  job_name        = "procal/server"
+  scrape_interval = "60s"
+  metrics_path    = "/metrics"
+}
+{% endif %}
+
+prometheus.relabel "app_safety" {
+  forward_to = [prometheus.remote_write.self_hosted.receiver]
+
+  // Drop PII / high-cardinality labels regardless of metric.
+  rule {
+    action = "labeldrop"
+    regex  = "user_id|request_id|trace_id|session_id|email|uuid"
+  }
+
+  // Allowlist — only ship the metric families our dashboards actually query.
+  rule {
+    source_labels = ["__name__"]
+    action        = "keep"
+    regex         = "node_boot_time_seconds|node_time_seconds|node_cpu_seconds_total|node_memory_(MemTotal|MemAvailable)_bytes|node_disk_(read|written)_bytes_total|node_filesystem_(avail|size)_bytes|node_network_(receive|transmit)_bytes_total|http_requests_total|http_request_duration_seconds_(count|sum|bucket)"
+  }
+}
+
+prometheus.remote_write "self_hosted" {
+  endpoint {
+    url = "{{ alloy_mimir_url }}"
+
+    queue_config {
+      capacity              = 10000
+      max_samples_per_send  = 2000
+      max_shards            = 50
+      min_backoff           = "30ms"
+      max_backoff           = "5s"
+    }
+  }
+
+  external_labels = {
+    project = "{{ alloy_project }}",
+    env   = "{{ alloy_env }}",
+    service = "{{ alloy_app }}"
+  }
+}
+
+
+// # Logs / Loki (every box; only the service units we install/create — see alloy_journal_units)
+loki.relabel "journal" {
+  forward_to = [loki.process.pipeline.receiver]
+
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    regex         = "({{ alloy_journal_units | map('regex_escape') | join('|') }})"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+
+  rule {
+    regex  = "__journal_.*"
+    action = "labeldrop"
+  }
+}
+
+loki.source.journal "system" {
+  format_as_json = false
+  max_age        = "12h"
+  relabel_rules  = loki.relabel.journal.rules
+  forward_to     = [loki.process.pipeline.receiver]
+
+  labels = {
+    project = "{{ alloy_project }}",
+    env   = "{{ alloy_env }}",
+    service = "{{ alloy_app }}",
+  }
+}
+
+{% raw %}
+loki.process "pipeline" {
+  forward_to = [loki.write.self_hosted.receiver]
+
+  // Parse HTTP access lines (dora/uvicorn format: ... "GET /path HTTP/1.1" 200).
+  stage.regex {
+    expression = `"(?P<method>[A-Z]+)\s+(?P<path>\S+)\s+HTTP/[0-9.]+"\s+(?P<status>\d{3})`
+  }
+
+  stage.regex {
+    expression = `(?i)\b(?P<level_word>error|err|warning|warn|info|debug|trace|fatal|panic|failed|failure)\b`
+  }
+  stage.template {
+    source   = "level"
+    template = "{{ if .level_word }}{{ .level_word | ToLower }}{{ else }}info{{ end }}"
+  }
+  stage.replace {
+    source     = "level"
+    expression = `^err$`
+    replace    = `error`
+  }
+  stage.replace {
+    source     = "level"
+    expression = `^warning$`
+    replace    = `warn`
+  }
+  stage.replace {
+    source     = "level"
+    expression = `^(failed|failure|fatal|panic)$`
+    replace    = `error`
+  }
+
+  stage.structured_metadata {
+    values = {
+      level  = "",
+      status = "",
+      method = "",
+      path   = "",
+    }
+  }
+
+  stage.template {
+    source   = "output"
+    template = "level={{ .level }} {{ .Entry }}"
+  }
+  stage.output {
+    source = "output"
+  }
+}
+{% endraw %}
+
+loki.write "self_hosted" {
+  endpoint {
+    url = "{{ alloy_loki_url }}"
+  }
+}
+
+
+{% if (alloy_service_name | default('')) in alloy_metrics_services %}
+// # Traces / Tempo (app boxes only)
+otelcol.receiver.otlp "default" {
+  http {
+    endpoint = "127.0.0.1:{{ alloy_tempo_otlp_http_port }}"
+  }
+
+  output {
+    traces = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+  send_batch_size     = 1000
+  send_batch_max_size = 2000
+  timeout             = "5s"
+
+  output {
+    traces = [otelcol.exporter.otlphttp.self_hosted.input]
+  }
+}
+
+otelcol.exporter.otlphttp "self_hosted" {
+  client {
+    endpoint = "{{ alloy_tempo_otlp_http_url }}"
+  }
+}
+{% endif %}

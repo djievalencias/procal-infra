@@ -1,0 +1,12 @@
+---
+- name: Install and configure Grafana
+  ansible.builtin.import_tasks: grafana.yml
+
+- name: Install and configure Loki
+  ansible.builtin.import_tasks: loki.yml
+
+- name: Install and configure Mimir
+  ansible.builtin.import_tasks: mimir.yml
+
+- name: Install and configure Tempo
+  ansible.builtin.import_tasks: tempo.yml

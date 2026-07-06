@@ -1,4 +1,37 @@
 ---
-- name: placeholder (alloy role — implemented by another workstream)
-  ansible.builtin.debug:
-    msg: "stub — real implementation pending"
+- name: Ensure apt keyrings directory exists
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Add Grafana signing key
+  ansible.builtin.get_url:
+    url: "{{ alloy_apt_key_url }}"
+    dest: /etc/apt/keyrings/grafana.asc
+    mode: "0644"
+
+- name: Add Grafana apt repo
+  ansible.builtin.apt_repository:
+    repo: "{{ alloy_apt_repo }}"
+    filename: grafana
+    state: present
+
+- name: Install Alloy
+  ansible.builtin.apt:
+    name: alloy
+    state: present
+    update_cache: true
+
+- name: Install the Alloy config
+  ansible.builtin.template:
+    src: config.alloy.j2
+    dest: /etc/alloy/config.alloy
+    mode: "0644"
+  notify: Restart alloy
+
+- name: Enable Alloy
+  ansible.builtin.systemd:
+    name: alloy
+    enabled: true
+    daemon_reload: true

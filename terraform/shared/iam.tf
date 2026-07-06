@@ -65,12 +65,37 @@ module "iam_sonarqube" {
   }
 }
 
+resource "aws_iam_policy" "grafana_s3" {
+  name        = "${var.name_prefix}-grafana-s3-policy"
+  description = "Loki/Mimir/Tempo object storage in the grafana observability bucket."
+  tags        = { Name = "${var.name_prefix}-grafana-s3-policy" }
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ListBucket"
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
+        Resource = module.grafana_bucket.bucket_arn
+      },
+      {
+        Sid      = "ObjectRW"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Resource = "${module.grafana_bucket.bucket_arn}/*"
+      }
+    ]
+  })
+}
+
 module "iam_grafana" {
   source      = "../modules/instance-iam"
   name_prefix = var.name_prefix
   service     = "grafana"
   policy_arns = {
     ssm = aws_iam_policy.ssm_access.arn
+    s3  = aws_iam_policy.grafana_s3.arn
   }
 }
 

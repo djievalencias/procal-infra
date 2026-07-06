@@ -1,0 +1,24 @@
+---
+- name: Restart grafana
+  ansible.builtin.systemd:
+    name: grafana-server
+    state: restarted
+    daemon_reload: true
+
+- name: Restart loki
+  ansible.builtin.systemd:
+    name: loki
+    state: restarted
+    daemon_reload: true
+
+- name: Restart mimir
+  ansible.builtin.systemd:
+    name: mimir
+    state: restarted
+    daemon_reload: true
+
+- name: Restart tempo
+  ansible.builtin.systemd:
+    name: tempo
+    state: restarted
+    daemon_reload: true

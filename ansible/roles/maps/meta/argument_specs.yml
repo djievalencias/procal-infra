@@ -23,3 +23,6 @@ argument_specs:
         type: str
         default: maps.service
         description: Name of the systemd unit file to install.
+      maps_port:
+        type: int
+        description: Port the Next.js server binds (pinned in the unit). Derived from app_ports.maps in group_vars.

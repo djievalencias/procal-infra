@@ -1,0 +1,59 @@
+---
+argument_specs:
+  main:
+    short_description: Self-hosted observability backend (Grafana, Loki, Mimir, Tempo).
+    description:
+      - Installs Grafana (apt) plus Loki, Mimir and Tempo (release binaries) on one host, all
+        backed by S3 (credentials via the instance IAM role). Grafana datasources for the three
+        backends are auto-provisioned.
+    options:
+      observability_ports:
+        type: dict
+        required: true
+        description: Shared port contract with the alloy role (from group_vars) — loki/mimir/tempo/tempo_otlp keys set the listen ports.
+      grafana_s3_bucket:
+        type: str
+        description: S3 bucket Loki/Mimir/Tempo store their data in (accessed via the instance IAM role).
+      grafana_s3_region:
+        type: str
+        default: ap-southeast-3
+        description: AWS region of the S3 bucket.
+      grafana_loki_version:
+        type: str
+        description: Loki release version to install.
+      grafana_mimir_version:
+        type: str
+        description: Mimir release version to install.
+      grafana_tempo_version:
+        type: str
+        description: Tempo release version to install.
+      grafana_loki_prefix:
+        type: str
+        default: loki
+        description: S3 key prefix ("folder") Loki writes under in the shared bucket.
+      grafana_mimir_prefix:
+        type: str
+        default: mimir
+        description: S3 key prefix Mimir writes its blocks/ruler data under.
+      grafana_tempo_prefix:
+        type: str
+        default: tempo
+        description: S3 key prefix Tempo writes traces under.
+      grafana_loki_port:
+        type: int
+        description: Loki HTTP listen port. Derived from observability_ports.loki.
+      grafana_mimir_port:
+        type: int
+        description: Mimir HTTP listen port. Derived from observability_ports.mimir.
+      grafana_tempo_http_port:
+        type: int
+        description: Tempo HTTP (query) listen port. Derived from observability_ports.tempo.
+      grafana_tempo_otlp_http_port:
+        type: int
+        description: Tempo OTLP/HTTP receiver port. Derived from observability_ports.tempo_otlp.
+      grafana_apt_key_url:
+        type: str
+        description: Grafana apt signing key URL.
+      grafana_apt_repo:
+        type: str
+        description: Grafana apt repository line (signed-by the key above).

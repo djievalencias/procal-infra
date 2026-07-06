@@ -1,0 +1,46 @@
+---
+- name: Ensure the mimir service user exists
+  ansible.builtin.user:
+    name: mimir
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Create mimir directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: mimir
+    group: mimir
+    mode: "0750"
+  loop:
+    - /etc/mimir
+    - /var/lib/mimir
+
+- name: Download the Mimir binary
+  ansible.builtin.get_url:
+    url: "https://github.com/grafana/mimir/releases/download/mimir-{{ grafana_mimir_version }}/mimir-linux-amd64"
+    dest: /usr/local/bin/mimir
+    mode: "0755"
+
+- name: Install the Mimir config
+  ansible.builtin.template:
+    src: mimir.yml.j2
+    dest: /etc/mimir/mimir.yml
+    owner: mimir
+    group: mimir
+    mode: "0640"
+  notify: Restart mimir
+
+- name: Install the Mimir systemd unit
+  ansible.builtin.template:
+    src: mimir.service.j2
+    dest: /etc/systemd/system/mimir.service
+    mode: "0644"
+
+- name: Enable and start Mimir
+  ansible.builtin.systemd:
+    name: mimir
+    enabled: true
+    state: started
+    daemon_reload: true

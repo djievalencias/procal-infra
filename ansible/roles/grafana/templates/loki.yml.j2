@@ -1,0 +1,35 @@
+{# VERIFY against Loki {{ grafana_loki_version }} docs before a live run — S3 schema is version-sensitive. #}
+auth_enabled: false
+
+server:
+  http_listen_port: {{ grafana_loki_port }}
+
+common:
+  instance_addr: 127.0.0.1
+  ring:
+    kvstore:
+      store: inmemory
+  replication_factor: 1
+
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb
+      object_store: s3
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+storage_config:
+  object_prefix: {{ grafana_loki_prefix }}
+  aws:
+    bucketnames: {{ grafana_s3_bucket }}
+    region: {{ grafana_s3_region }}
+  tsdb_shipper:
+    active_index_directory: /var/lib/loki/tsdb-index
+    cache_location: /var/lib/loki/tsdb-cache
+
+compactor:
+  working_directory: /var/lib/loki/compactor
+  delete_request_store: s3

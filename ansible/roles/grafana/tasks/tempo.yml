@@ -1,0 +1,50 @@
+---
+- name: Ensure the tempo service user exists
+  ansible.builtin.user:
+    name: tempo
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Create tempo directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: tempo
+    group: tempo
+    mode: "0750"
+  loop:
+    - /etc/tempo
+    - /var/lib/tempo
+
+- name: Download and extract the Tempo binary
+  ansible.builtin.unarchive:
+    src: "https://github.com/grafana/tempo/releases/download/v{{ grafana_tempo_version }}/tempo_{{ grafana_tempo_version }}_linux_amd64.tar.gz"
+    dest: /usr/local/bin
+    remote_src: true
+    creates: /usr/local/bin/tempo
+    extra_opts:
+      - tempo
+    mode: "0755"
+
+- name: Install the Tempo config
+  ansible.builtin.template:
+    src: tempo.yml.j2
+    dest: /etc/tempo/tempo.yml
+    owner: tempo
+    group: tempo
+    mode: "0640"
+  notify: Restart tempo
+
+- name: Install the Tempo systemd unit
+  ansible.builtin.template:
+    src: tempo.service.j2
+    dest: /etc/systemd/system/tempo.service
+    mode: "0644"
+
+- name: Enable and start Tempo
+  ansible.builtin.systemd:
+    name: tempo
+    enabled: true
+    state: started
+    daemon_reload: true
