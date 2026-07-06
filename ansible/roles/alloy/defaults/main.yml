@@ -6,9 +6,9 @@ alloy_loki_url: "http://{{ observability_host }}:{{ observability_ports.loki }}/
 alloy_mimir_url: "http://{{ observability_host }}:{{ observability_ports.mimir }}/api/v1/push"
 alloy_tempo_otlp_http_url: "http://{{ observability_host }}:{{ observability_ports.tempo_otlp }}/v1/traces"
 
-alloy_project: "{{ ec2_tags.Project | mandatory }}"
-alloy_env: "{{ ec2_tags.Environment | mandatory }}"
-alloy_app: "{{ ec2_tags.Service | mandatory }}"
+alloy_project: "{{ ec2_tags.Project }}"
+alloy_env: "{{ ec2_tags.Environment }}"
+alloy_app: "{{ ec2_tags.Service }}"
 
 alloy_service_name: "{{ alloy_app }}"
 alloy_metrics_services: [maps, dora]
