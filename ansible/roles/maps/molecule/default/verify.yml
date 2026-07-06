@@ -1,0 +1,48 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Gather package facts
+      package_facts:
+
+    - name: Assert Node.js is installed
+      assert:
+        that: "'nodejs' in ansible_facts.packages"
+        fail_msg: "expected apt package 'nodejs' to be installed"
+
+    - name: Look up the procal service user
+      getent:
+        database: passwd
+        key: procal
+
+    - name: Assert the procal service user exists
+      assert:
+        that: "'procal' in getent_passwd"
+
+    - name: Gather service facts
+      service_facts:
+
+    - name: Assert maps.service is enabled and not started
+      assert:
+        that:
+          - ansible_facts.services['maps.service'].status == 'enabled'
+          - ansible_facts.services['maps.service'].state != 'running'
+        fail_msg: "maps.service should be enabled by the role"
+
+    - name: Read the rendered maps unit
+      slurp:
+        src: /etc/systemd/system/maps.service
+      register: maps_unit_raw
+
+    - name: Assert the maps unit rendered the defaults correctly
+      assert:
+        that:
+          - "'Environment=PORT=5173' in unit"
+          - "'ExecStart=/usr/bin/node /opt/procal/maps/current/server.js' in unit"
+          - "'ConditionPathExists=/opt/procal/maps/current' in unit"
+          - "'EnvironmentFile=/etc/procal/maps.env' in unit"
+          - "'EnvironmentFile=-/opt/procal/maps/current/.env' in unit"
+        fail_msg: "maps.service did not render the expected defaults"
+      vars:
+        unit: "{{ maps_unit_raw.content | b64decode }}"
