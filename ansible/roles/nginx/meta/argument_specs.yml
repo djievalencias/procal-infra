@@ -23,3 +23,9 @@ argument_specs:
         type: str
         default: /etc/nginx/ssl
         description: Directory holding the generated self-signed cert and key.
+      nginx_server_name:
+        type: str
+        description: Hostname nginx serves (cert CN + server_name). Derived as nginx_server_names[service]; fails loud if the service has no entry.
+      nginx_app_port:
+        type: int
+        description: Local upstream port nginx proxies to. Derived as app_ports[service]; fails loud if the service has no entry.
