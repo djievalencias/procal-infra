@@ -285,6 +285,16 @@ resource "aws_security_group" "staging_maps" {
   vpc_id      = aws_vpc.this.id
   tags        = merge(local.tags, { Name = "${local.name}-staging-maps-sg", Environment = "staging" })
 }
+resource "aws_vpc_security_group_ingress_rule" "staging_maps_https" {
+  security_group_id = aws_security_group.staging_maps.id
+  ip_protocol       = "tcp"
+  # nginx on the staging box terminates TLS on 443 — without this, VPN browsers
+  # can't reach the site at all (only the raw app port was allowed).
+  from_port   = 443
+  to_port     = 443
+  cidr_ipv4   = var.staging_vpn_cidr
+  description = "nginx TLS from VPN"
+}
 resource "aws_vpc_security_group_ingress_rule" "staging_maps_app" {
   security_group_id = aws_security_group.staging_maps.id
   ip_protocol       = "tcp"
@@ -321,6 +331,15 @@ resource "aws_vpc_security_group_ingress_rule" "staging_dora_from_maps" {
   to_port                      = 8000
   referenced_security_group_id = aws_security_group.staging_maps.id
   description                  = "dora :8000 from maps"
+}
+resource "aws_vpc_security_group_ingress_rule" "staging_dora_https" {
+  security_group_id = aws_security_group.staging_dora.id
+  ip_protocol       = "tcp"
+  # nginx TLS for the staging dora API host (same rationale as staging_maps_https).
+  from_port   = 443
+  to_port     = 443
+  cidr_ipv4   = var.staging_vpn_cidr
+  description = "nginx TLS from VPN"
 }
 resource "aws_vpc_security_group_ingress_rule" "staging_dora_from_vpn" {
   security_group_id = aws_security_group.staging_dora.id

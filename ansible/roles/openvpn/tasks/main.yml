@@ -48,3 +48,57 @@
     chdir: /root
     creates: "/root/{{ item }}.ovpn"
   loop: "{{ openvpn_clients }}"
+
+# ── Client DNS: the VPC resolver, not public DNS. ────────────────────────────
+# The installer pushes Cloudflare (1.1.1.1/1.0.0.1); those can never resolve the
+# Route 53 PRIVATE zone (*.private.devopsinstitute.id), so every in-VPC hostname
+# is dead for VPN clients. Push the AmazonProvidedDNS resolver instead.
+- name: Push the VPC resolver as client DNS
+  lineinfile:
+    path: /etc/openvpn/server/server.conf
+    regexp: 'push "dhcp-option DNS 1\.1\.1\.1"'
+    line: 'push "dhcp-option DNS {{ openvpn_vpc_resolver }}"'
+  notify: Restart openvpn
+
+- name: Drop the secondary public DNS push
+  lineinfile:
+    path: /etc/openvpn/server/server.conf
+    regexp: 'push "dhcp-option DNS 1\.0\.0\.1"'
+    state: absent
+  notify: Restart openvpn
+
+# ── NAT carve-out: route VPC-bound client traffic, don't masquerade it. ──────
+# The installer MASQUERADEs everything, so VPC hosts see the BOX's IP — but all
+# our SG rules allow the CLIENT CIDR (the routed design; source_dest_check is
+# off and the private route tables carry 10.8.0.0/24 -> the box's ENI, both in
+# terraform). One deliberate exception: the VPC resolver only answers in-VPC
+# sources, so DNS to it must STAY natted.
+# The add script uses `-I POSTROUTING 1` per line, so LATER lines end up FIRST
+# in the chain. File order below yields runtime order:
+#   1. dst 10.20.0.2  -> MASQUERADE   (resolver exception)
+#   2. dst 10.20.0.0/16 -> RETURN     (routed: keep client IPs for SGs)
+#   3. everything else -> MASQUERADE  (internet egress via the box)
+- name: Exempt VPC-bound VPN traffic from NAT (SGs see real client IPs)
+  lineinfile:
+    path: /etc/iptables/add-openvpn-rules.sh
+    line: "iptables -t nat -I POSTROUTING 1 -s {{ openvpn_client_cidr }} -d {{ openvpn_vpc_cidr_block }} -j RETURN"
+    insertafter: '^iptables -t nat -I POSTROUTING 1 -s [0-9./]+ -o \w+ -j MASQUERADE$'
+  notify: Restart openvpn iptables
+
+- name: Keep NAT for the VPC resolver (it only answers in-VPC sources)
+  lineinfile:
+    path: /etc/iptables/add-openvpn-rules.sh
+    line: "iptables -t nat -I POSTROUTING 1 -s {{ openvpn_client_cidr }} -d {{ openvpn_vpc_resolver }}/32 -o ens5 -j MASQUERADE"
+    insertafter: '-j RETURN$'
+  notify: Restart openvpn iptables
+
+# Mirror the additions in the remove script — the oneshot unit's ExecStop runs
+# it; without these, every iptables-openvpn restart would stack duplicates.
+- name: Mirror the NAT carve-out in the remove script (RETURN)
+  lineinfile:
+    path: /etc/iptables/rm-openvpn-rules.sh
+    line: "iptables -t nat -D POSTROUTING -s {{ openvpn_client_cidr }} -d {{ openvpn_vpc_cidr_block }} -j RETURN"
+- name: Mirror the NAT carve-out in the remove script (resolver MASQUERADE)
+  lineinfile:
+    path: /etc/iptables/rm-openvpn-rules.sh
+    line: "iptables -t nat -D POSTROUTING -s {{ openvpn_client_cidr }} -d {{ openvpn_vpc_resolver }}/32 -o ens5 -j MASQUERADE"

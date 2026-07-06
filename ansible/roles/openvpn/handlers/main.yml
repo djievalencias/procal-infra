@@ -3,3 +3,9 @@
   systemd:
     name: openvpn-server@server
     state: restarted
+
+- name: Restart openvpn iptables
+  # oneshot unit: stop runs rm-openvpn-rules.sh, start runs add-openvpn-rules.sh
+  systemd:
+    name: iptables-openvpn
+    state: restarted

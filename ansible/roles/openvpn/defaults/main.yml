@@ -1,5 +1,12 @@
+---
 openvpn_installer: /root/openvpn-install.sh
 openvpn_endpoint: ""
 openvpn_vpc_cidr: "10.20.0.0"
 openvpn_vpc_netmask: "255.255.0.0"
+# CIDR forms for the iptables NAT carve-out + DNS push.
+openvpn_client_cidr: "10.8.0.0/24"
+openvpn_vpc_cidr_block: "10.20.0.0/16"
+# AmazonProvidedDNS lives at VPC base + 2. Pushed to clients so *.private
+# (Route 53 private zone) names resolve over the tunnel.
+openvpn_vpc_resolver: "10.20.0.2"
 openvpn_clients: [sherly, dedrick, valen]

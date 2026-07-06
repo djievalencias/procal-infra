@@ -87,3 +87,12 @@ output "sg_bitbucket_runner_id" {
 output "sg_atlantis_id" {
   value = aws_security_group.atlantis.id
 }
+# Private route tables — exposed so shared/vpn.tf can add the VPN-client
+# return routes (10.8.0.0/24 -> the OpenVPN box's ENI). Contract: add-only.
+output "staging_private_route_table_id" {
+  value = aws_route_table.staging_private.id
+}
+
+output "prod_private_route_table_id" {
+  value = aws_route_table.prod_private.id
+}
