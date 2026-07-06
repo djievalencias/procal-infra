@@ -11,6 +11,7 @@ alloy_env: "{{ ec2_tags.Environment | mandatory }}"
 alloy_app: "{{ ec2_tags.Service | mandatory }}"
 
 alloy_service_name: "{{ alloy_app }}"
+alloy_metrics_services: [maps, dora]
 alloy_app_port: "{{ app_ports[alloy_service_name] | mandatory }}"
 alloy_tempo_otlp_http_port: "{{ observability_ports.tempo_otlp }}"
 

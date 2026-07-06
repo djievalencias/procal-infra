@@ -25,7 +25,7 @@ prometheus.scrape "node" {
   scrape_interval = "60s"
 }
 
-{% if (alloy_service_name | default('')) in app_ports %}
+{% if (alloy_service_name | default('')) in alloy_metrics_services %}
 // ## Application metrics (app boxes only)
 prometheus.scrape "app" {
   targets = [
@@ -171,7 +171,7 @@ loki.write "self_hosted" {
 }
 
 
-{% if (alloy_service_name | default('')) in app_ports %}
+{% if (alloy_service_name | default('')) in alloy_metrics_services %}
 // # Traces / Tempo (app boxes only)
 otelcol.receiver.otlp "default" {
   http {

@@ -13,7 +13,11 @@ argument_specs:
       app_ports:
         type: dict
         required: true
-        description: Map of service name to local app port (from group_vars). Gates app-metrics scraping and traces, and provides the scrape port.
+        description: Map of service name to local app port (from group_vars). Provides the /metrics scrape port on app boxes.
+      alloy_metrics_services:
+        type: list
+        elements: str
+        description: Services that get app-metrics scraping and the OTLP trace receiver.
       observability_host:
         type: str
         required: true
