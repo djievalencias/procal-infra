@@ -12,8 +12,14 @@
     mode: "0755"
 
 - name: Run the OpenVPN installer
+  # The pinned script is CLI-driven (parse_args): with NO subcommand it prints
+  # help and exits 0 — which ansible reads as success while installing nothing,
+  # and the play then dies at the first lineinfile on the missing server.conf.
+  # `install` runs non-interactively by default; the env vars below still steer
+  # it (NEW_CLIENT=n suppresses the default client; profiles are added by the
+  # "Create client profiles" task via the `client add` subcommand).
   command:
-    cmd: "{{ openvpn_installer }}"
+    cmd: "{{ openvpn_installer }} install"
     creates: /etc/openvpn/server/server.conf
   environment:
     NON_INTERACTIVE_INSTALL: "y"
