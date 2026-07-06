@@ -42,10 +42,29 @@
     state: present
   notify: Restart openvpn
 
-- name: Create client profiles
-  command:
-    cmd: "{{ openvpn_installer }} client add {{ item }}"
-    chdir: /root
+# Two gotchas make this more than a bare `client add`:
+# 1. The .ovpn lands in the INVOKING user's home (getHomeDir is SUDO_USER-
+#    aware): /root when run via SSM RunShellScript, /home/ssm-user when the
+#    pipeline's ansible connects as ssm-user and becomes root. So the profile
+#    path is not a stable idempotency guard — the PKI's issued cert is.
+# 2. Re-adding an existing CN is a hard error ("client CN was already found"),
+#    which failed the first re-sweep. Guard the add on the cert, then normalize
+#    whatever home the profile landed in to the canonical /root/<name>.ovpn
+#    (the documented fetch path). Re-run on a converged box: pure no-op.
+- name: Create client profiles (PKI-guarded, normalized to /root)
+  ansible.builtin.shell: |
+    set -e
+    if [ ! -f "/etc/openvpn/server/easy-rsa/pki/issued/{{ item }}.crt" ]; then
+      {{ openvpn_installer }} client add {{ item }}
+    fi
+    if [ ! -f "/root/{{ item }}.ovpn" ]; then
+      src="$(find /home -maxdepth 2 -name '{{ item }}.ovpn' 2>/dev/null | head -1)"
+      [ -n "$src" ] && mv "$src" "/root/{{ item }}.ovpn"
+    fi
+    chown root:root "/root/{{ item }}.ovpn"
+    chmod 0600 "/root/{{ item }}.ovpn"
+    test -f "/root/{{ item }}.ovpn"
+  args:
     creates: "/root/{{ item }}.ovpn"
   loop: "{{ openvpn_clients }}"
 
