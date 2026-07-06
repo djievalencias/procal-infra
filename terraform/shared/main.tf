@@ -44,8 +44,21 @@ resource "aws_route53_record" "procal_ns" {
   allow_overwrite = true
 }
 
-data "aws_route53_zone" "private" {
-  name         = "private.devopsinstitute.id"
-  private_zone = true
+# OUR OWN private zone — deliberately the same name as the mentor's shared one
+# (split-horizon: private zone names collide freely; only VPC association gives
+# them meaning). The mentor's copy is associated exclusively with the old
+# 172.31 VPC, and no identity we hold may associate it with ours
+# (route53:AssociateVPCWithHostedZone denied for local SSO AND the atlantis
+# role — both proven 2026-07-06). Owning the zone makes *.private resolvable
+# from this VPC (VPN clients and the staging boxes themselves) with no mentor
+# dependency. Trade-off: this VPC can't resolve OTHER groups' *.private names —
+# we use none of them.
+resource "aws_route53_zone" "private" {
+  name    = "private.devopsinstitute.id"
+  comment = "group5-procal split-horizon private zone (self-owned; mentor zone not associable)"
+
+  vpc {
+    vpc_id = module.network.vpc_id
+  }
 }
 

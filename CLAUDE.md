@@ -110,11 +110,16 @@ locking, no DynamoDB).
   box (fetch over SSM; a fresh box = fresh CA = re-issue profiles). The client-CIDR→ENI routes
   on the private route tables are still **deferred** (no `aws_route` to the ENI in
   Terraform yet — add them manually or via a follow-up apply).
-- Route 53 zones `devopsinstitute.id` and `private.devopsinstitute.id` are
-  **referenced (data sources), never created.** Exception: `procal.devopsinstitute.id`
-  was deleted out-of-band (2026-07) and is now **managed by `shared/main.tf`**
-  (zone + parent NS delegation), so a future deletion surfaces as plan drift
-  instead of a broken data source.
+- Route 53: the public `devopsinstitute.id` zone is **referenced (data source),
+  never created.** Two zones are **ours, managed by `shared/main.tf`**:
+  `procal.devopsinstitute.id` (recreated after an out-of-band deletion 2026-07)
+  and `private.devopsinstitute.id` — a **split-horizon private zone** that
+  deliberately shares its name with the mentor's. The mentor's copy is
+  associated only with the old 172.31 VPC and `AssociateVPCWithHostedZone` on
+  it is denied to every identity we hold (local SSO and atlantis role both,
+  proven 2026-07-06), so our VPC resolves `*.private` via our own zone. Records
+  for our services must live in OUR zone; our VPC cannot see other groups'
+  `*.private` names (unused by us).
 - The prod ALB **ACM certs ARE created** (with DNS validation) by `modules/acm-cert`
   in `envs/prod/edge.tf` — the maps cert (`group5-procal.*` + `-api` SAN) and the
   intalb cert. This replaced the old "reference the existing cert" data source that

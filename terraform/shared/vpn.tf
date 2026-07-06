@@ -63,11 +63,7 @@ resource "aws_route" "vpn_clients_prod" {
   network_interface_id   = aws_instance.openvpn.primary_network_interface_id
 }
 
-# The mentor-owned private zone answers only inside VPCs it is ASSOCIATED with.
-# It predates this VPC (it's attached to the old 172.31.x one), so without this
-# association the VPC resolver returns 0 answers for every *.private name —
-# records exist, but the zone is invisible here. Additive and same-account.
-resource "aws_route53_zone_association" "private_zone_this_vpc" {
-  zone_id = data.aws_route53_zone.private.zone_id
-  vpc_id  = module.network.vpc_id
-}
+# (An aws_route53_zone_association to the MENTOR's private zone lived here
+# briefly: AssociateVPCWithHostedZone on their zone is denied for every
+# identity we hold — local SSO and the atlantis role both 403'd — so we run
+# our own split-horizon zone instead. See aws_route53_zone.private in main.tf.)

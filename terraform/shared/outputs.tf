@@ -15,10 +15,10 @@ output "sg_staging_maps_id" { value = module.network.sg_staging_maps_id }
 output "sg_staging_dora_id" { value = module.network.sg_staging_dora_id }
 output "sg_staging_rds_id" { value = module.network.sg_staging_rds_id }
 
-# Route53 zones (public/private referenced; procal managed — see main.tf)
+# Route53 zones (public referenced; procal + private managed — see main.tf)
 output "public_zone_id" { value = data.aws_route53_zone.public.zone_id }
 output "procal_zone_id" { value = aws_route53_zone.procal.zone_id }
-output "private_zone_id" { value = data.aws_route53_zone.private.zone_id }
+output "private_zone_id" { value = aws_route53_zone.private.zone_id }
 
 output "ssm_access_policy_arn" {
   value       = aws_iam_policy.ssm_access.arn
