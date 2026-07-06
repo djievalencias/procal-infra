@@ -5,10 +5,6 @@
   roles:
     - base
     - deploy
-    # No inventory tags exist at bake time (identity is unknowable — one
-    # generic AMI serves maps AND dora), so force the app-metrics/traces
-    # blocks on: every box built from this AMI is a metrics service, and the
-    # scrape port comes from /etc/alloy/endpoints.env (user_data) at runtime.
     - role: alloy
       alloy_scrape_app_metrics: true
     - maps
