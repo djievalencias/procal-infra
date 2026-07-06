@@ -54,7 +54,9 @@
 
     - name: Assert dora.service is enabled and not started
       assert:
-        that: ansible_facts.services['dora.service'].status == 'enabled'
+        that:
+          - ansible_facts.services['dora.service'].status == 'enabled'
+          - ansible_facts.services['dora.service'].state != 'running'
         fail_msg: "dora.service should be enabled by the role"
 
     - name: Read the rendered dora unit
