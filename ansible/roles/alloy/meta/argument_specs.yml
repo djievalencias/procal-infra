@@ -14,6 +14,14 @@ argument_specs:
         type: dict
         required: true
         description: Map of service name to local app port (from group_vars). Gates app-metrics scraping and traces, and provides the scrape port.
+      observability_host:
+        type: str
+        required: true
+        description: Hostname of the grafana box (from group_vars) — the push URLs are built from it.
+      observability_ports:
+        type: dict
+        required: true
+        description: Shared port contract with the grafana role (from group_vars) — loki/mimir/tempo_otlp keys build the push URLs.
       alloy_loki_url:
         type: str
         description: Loki push endpoint on the grafana box.
@@ -34,14 +42,13 @@ argument_specs:
         description: Service label on all logs/metrics. Derived from the EC2 Service tag; fails if the tag is missing.
       alloy_service_name:
         type: str
-        description: The box's service name used for the app_ports gate. Derived from the EC2 Service tag.
+        description: The box's service name used for the app_ports gate. Same value as alloy_app (single source).
       alloy_app_port:
         type: str
         description: Local port alloy scrapes /metrics from on app boxes. Looked up as app_ports[alloy_service_name]; only evaluated on app boxes.
       alloy_tempo_otlp_http_port:
         type: int
-        default: 4318
-        description: Local port the gated OTLP/HTTP trace receiver listens on (127.0.0.1) on app boxes.
+        description: Local port the gated OTLP/HTTP trace receiver listens on (127.0.0.1) on app boxes. Derived from observability_ports.tempo_otlp.
       alloy_journal_units:
         type: list
         elements: str

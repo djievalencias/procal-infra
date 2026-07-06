@@ -1,3 +1,12 @@
 ---
 app_ports: { maps: 5173, dora: 8000 }
 artifacts_bucket: group5-procal-artifacts
+
+# Observability backend contract — shared by the grafana role (listens on these
+# ports) and the alloy role (pushes to them). Single source so they can't drift.
+observability_host: group5-procal-grafana.private.devopsinstitute.id
+observability_ports:
+  loki: 3100
+  mimir: 9009
+  tempo: 3200
+  tempo_otlp: 4318
