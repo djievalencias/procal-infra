@@ -7,11 +7,16 @@ data "aws_region" "current" {}
 
 
 module "atlantis_ec2" {
-  source                      = "../modules/instance"
-  name_prefix                 = var.name_prefix
-  service                     = "atlantis"
-  instance_type               = var.atlantis_instance_type
-  root_volume_size            = 20
+  source        = "../modules/instance"
+  name_prefix   = var.name_prefix
+  service       = "atlantis"
+  instance_type = var.atlantis_instance_type
+  # 40 GB, was 20: atlantis keeps a clone + .terraform per PR per project
+  # (~600 MB of providers each x 3 configs) and the full disk silently killed
+  # the SSM agent on 2026-07-03 (the box's ONLY admin path). Grown out-of-band
+  # via modify-volume on 2026-07-06; matched here so plans don't try to shrink
+  # it back, which EBS cannot do.
+  root_volume_size            = 40
   subnet_id                   = module.network.prod_public_subnet_ids[0]
   security_group_ids          = [module.network.sg_atlantis_id]
   instance_profile_name       = var.atlantis_instance_profile_name
