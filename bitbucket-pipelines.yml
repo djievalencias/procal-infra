@@ -326,12 +326,14 @@ pipelines:
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit env_staging
     shared-deploy:
       - step:
-          name: ansible provision shared services (sonarqube + nginx, via SSM)
+          name: ansible provision shared services (sonarqube + runners + vpn + nginx, via SSM)
           # Provisions the SHARED support boxes (env_shared). Run after any
           # apply-shared that (re)creates them — their provisioning lives only
           # here, so a replaced instance comes back empty until this runs.
-          # NOTE: the Bitbucket runner registration is NOT covered (needs a UI
-          # token); re-register it manually after instance replacement.
+          # (Learned the hard way: the recreated OpenVPN box sat as bare Ubuntu
+          # for days because its playbook was hand-run-only.) Runner
+          # registrations self-revive from the bootstrap Secrets Manager secret
+          # (group5-procal-runner-registration-sm) — no manual re-registration.
           image: python:3.12-slim
           oidc: true
           script:
@@ -347,6 +349,7 @@ pipelines:
             - export ANSIBLE_ROLES_PATH="$(pwd)/roles"  # belt-and-braces: works even if cfg discovery still refuses
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/sonarqube.yml
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/bitbucket-runner.yml
+            - ansible-playbook -i inventory/aws_ec2.yml playbooks/openvpn.yml  # idempotent: installer + client profiles are `creates:`-guarded, so an already-provisioned box is a no-op and PKI is never rotated; a recreated box gets provisioned. Client .ovpn files stay in /root on the box (fetch over SSM) — deliberately NOT exfiltrated into CI.
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit 'svc_grafana:svc_sonarqube:svc_bitbucket_runner'  # atlantis rides the mentor-owned learner-atlantis-role (hard rule: never touch) and is user_data-managed — not ours to provision
     prod-bake:
       - step:

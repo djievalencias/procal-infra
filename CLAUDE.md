@@ -103,9 +103,11 @@ locking, no DynamoDB).
 - **OpenVPN** (`shared/vpn.tf`): a dedicated EC2 (Ubuntu Jammy, `source_dest_check=off`,
   EIP, **SSM-only** admin) is how you reach private subnets. `staging_vpn_cidr`
   (`10.8.0.0/24`) is the **OpenVPN client CIDR**, not a single host. The OpenVPN
-  install is automated (`ansible/roles/openvpn` + `playbooks/openvpn.yml`) but
-  **run by hand** — it is not wired into any pipeline yet, so run it over
-  `aws ssm start-session` after the box is (re)created. The client-CIDR→ENI routes
+  install (`ansible/roles/openvpn` + `playbooks/openvpn.yml`) is **wired into the
+  `shared-deploy` pipeline** (idempotent: `creates:`-guarded, so re-runs never
+  rotate PKI) — run `shared-deploy` after any apply that (re)creates the box, or
+  it comes back as bare Ubuntu. Client `.ovpn` profiles land in `/root/` on the
+  box (fetch over SSM; a fresh box = fresh CA = re-issue profiles). The client-CIDR→ENI routes
   on the private route tables are still **deferred** (no `aws_route` to the ENI in
   Terraform yet — add them manually or via a follow-up apply).
 - Route 53 zones `devopsinstitute.id` and `private.devopsinstitute.id` are
