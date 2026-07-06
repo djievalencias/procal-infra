@@ -1,0 +1,12 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+  vars:
+    app_ports:
+      maps: 5173
+    maps_port: 5174
+    maps_dir: /srv/maps/current
+    maps_node_major: 22
+  roles:
+    - maps
