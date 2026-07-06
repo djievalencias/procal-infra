@@ -1,0 +1,80 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Gather package facts
+      ansible.builtin.package_facts:
+
+    - name: Assert nginx and the crypto dep are installed
+      ansible.builtin.assert:
+        that:
+          - "'nginx' in ansible_facts.packages"
+          - "'python3-cryptography' in ansible_facts.packages"
+
+    - name: Stat the TLS artifacts
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      register: nginx_tls
+      loop:
+        - /etc/nginx/ssl
+        - /etc/nginx/ssl/server.key
+        - /etc/nginx/ssl/server.crt
+
+    - name: Assert the TLS artifacts exist (dir locked to 0700)
+      ansible.builtin.assert:
+        that:
+          - nginx_tls.results[0].stat.isdir | default(false)
+          - nginx_tls.results[0].stat.mode == '0700'
+          - nginx_tls.results[1].stat.exists
+          - nginx_tls.results[2].stat.exists
+
+    - name: Read the certificate subject
+      ansible.builtin.command: openssl x509 -in /etc/nginx/ssl/server.crt -noout -subject
+      changed_when: false
+      register: nginx_cert_subject
+
+    - name: Assert the cert carries the configured server name as CN
+      ansible.builtin.assert:
+        that: "'nginx-molecule.test' in nginx_cert_subject.stdout"
+        fail_msg: "cert subject was: {{ nginx_cert_subject.stdout }}"
+
+    - name: Stat the site wiring
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      register: nginx_sites
+      loop:
+        - /etc/nginx/sites-available/procal.conf
+        - /etc/nginx/sites-enabled/procal.conf
+        - /etc/nginx/sites-enabled/default
+
+    - name: Assert the procal site is enabled and the default site is gone
+      ansible.builtin.assert:
+        that:
+          - nginx_sites.results[0].stat.exists
+          - nginx_sites.results[1].stat.islnk | default(false)
+          - not nginx_sites.results[2].stat.exists
+
+    - name: Validate the rendered nginx config
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Assert nginx is active and enabled
+      ansible.builtin.systemd:
+        name: nginx
+      register: nginx_unit
+      failed_when: >
+        nginx_unit.status.ActiveState != 'active'
+        or nginx_unit.status.UnitFileState != 'enabled'
+
+    - name: Port 80 redirects to https (301, not followed)
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        follow_redirects: none
+        status_code: 301
+
+    - name: Port 443 terminates TLS and proxies (502 — no upstream app in the container)
+      ansible.builtin.uri:
+        url: https://127.0.0.1/
+        validate_certs: false
+        status_code: 502

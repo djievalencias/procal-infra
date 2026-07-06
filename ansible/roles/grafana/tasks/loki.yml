@@ -17,6 +17,11 @@
     - /etc/loki
     - /var/lib/loki
 
+- name: Install unzip (loki releases ship as .zip; stock Ubuntu has no unzip)
+  ansible.builtin.apt:
+    name: unzip
+    state: present
+
 - name: Download and extract the Loki binary
   ansible.builtin.unarchive:
     src: "https://github.com/grafana/loki/releases/download/v{{ grafana_loki_version }}/loki-linux-amd64.zip"
@@ -24,6 +29,11 @@
     remote_src: true
     creates: /usr/local/bin/loki-linux-amd64
     mode: "0755"
+  # GitHub release downloads are big (~100MB) and flake; retry beats a red CI.
+  register: loki_download
+  until: loki_download is succeeded
+  retries: 3
+  delay: 5
 
 - name: Symlink the loki binary
   ansible.builtin.file:
@@ -50,5 +60,5 @@
   ansible.builtin.systemd:
     name: loki
     enabled: true
-    state: started
+    state: "{{ grafana_loki_service_state }}"
     daemon_reload: true

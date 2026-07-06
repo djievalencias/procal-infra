@@ -22,6 +22,11 @@
     url: "https://github.com/grafana/mimir/releases/download/mimir-{{ grafana_mimir_version }}/mimir-linux-amd64"
     dest: /usr/local/bin/mimir
     mode: "0755"
+  # GitHub release downloads are big (~100MB) and flake; retry beats a red CI.
+  register: mimir_download
+  until: mimir_download is succeeded
+  retries: 3
+  delay: 5
 
 - name: Install the Mimir config
   ansible.builtin.template:
@@ -42,5 +47,5 @@
   ansible.builtin.systemd:
     name: mimir
     enabled: true
-    state: started
+    state: "{{ grafana_mimir_service_state }}"
     daemon_reload: true

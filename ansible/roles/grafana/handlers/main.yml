@@ -1,24 +1,35 @@
 ---
+# Each restart honors the same gate as its "Enable and start" task: when a
+# scenario (molecule) holds a service at "stopped", a config-change notify must
+# not sneak it back up — on the first converge the templates always change, so
+# ungated handlers would start the S3-backed trio, crash-loop it (no instance
+# creds in a container), and every later `state: stopped` fights a failed unit
+# (perpetual `changed` = idempotence failure). Real boxes keep the started
+# default, so these run normally there.
 - name: Restart grafana
   ansible.builtin.systemd:
     name: grafana-server
     state: restarted
     daemon_reload: true
+  when: grafana_service_state == 'started'
 
 - name: Restart loki
   ansible.builtin.systemd:
     name: loki
     state: restarted
     daemon_reload: true
+  when: grafana_loki_service_state == 'started'
 
 - name: Restart mimir
   ansible.builtin.systemd:
     name: mimir
     state: restarted
     daemon_reload: true
+  when: grafana_mimir_service_state == 'started'
 
 - name: Restart tempo
   ansible.builtin.systemd:
     name: tempo
     state: restarted
     daemon_reload: true
+  when: grafana_tempo_service_state == 'started'

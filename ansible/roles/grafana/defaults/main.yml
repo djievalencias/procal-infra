@@ -16,3 +16,12 @@ grafana_tempo_otlp_http_port: "{{ observability_ports.tempo_otlp }}"
 
 grafana_apt_key_url: https://apt.grafana.com/gpg.key
 grafana_apt_repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main"
+
+# Service states — molecule scenarios override these to "stopped" where the
+# container can't satisfy runtime deps: grafana-server runs fine anywhere, but
+# loki/mimir/tempo need the S3 bucket via instance-role creds (absent in a
+# test container, so they'd crash-loop). Real boxes keep the started default.
+grafana_service_state: started
+grafana_loki_service_state: started
+grafana_mimir_service_state: started
+grafana_tempo_service_state: started

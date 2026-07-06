@@ -26,6 +26,11 @@
     extra_opts:
       - tempo
     mode: "0755"
+  # GitHub release downloads are big (~100MB) and flake; retry beats a red CI.
+  register: tempo_download
+  until: tempo_download is succeeded
+  retries: 3
+  delay: 5
 
 - name: Install the Tempo config
   ansible.builtin.template:
@@ -46,5 +51,5 @@
   ansible.builtin.systemd:
     name: tempo
     enabled: true
-    state: started
+    state: "{{ grafana_tempo_service_state }}"
     daemon_reload: true

@@ -36,5 +36,5 @@
   ansible.builtin.systemd:
     name: grafana-server
     enabled: true
-    state: started
+    state: "{{ grafana_service_state }}"
     daemon_reload: true

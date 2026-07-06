@@ -1,0 +1,14 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+  vars:
+    # The role derives everything from `service` + these maps (group_vars in
+    # real life; inventory group_vars don't load under molecule).
+    service: maps
+    app_ports:
+      maps: 5173
+    nginx_server_names:
+      maps: nginx-molecule.test
+  roles:
+    - nginx

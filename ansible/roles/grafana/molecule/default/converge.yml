@@ -1,0 +1,19 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+  vars:
+    # Mirror of playbooks/group_vars/all.yml (group_vars don't load under
+    # molecule) — the shared port contract between grafana and alloy.
+    observability_ports:
+      loki: 3100
+      mimir: 9009
+      tempo: 3200
+      tempo_otlp: 4318
+    # grafana-server runs fine in the container; the S3-backed trio would
+    # crash-loop without instance-role creds, so install-but-don't-start.
+    grafana_loki_service_state: stopped
+    grafana_mimir_service_state: stopped
+    grafana_tempo_service_state: stopped
+  roles:
+    - grafana

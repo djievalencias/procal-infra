@@ -1,0 +1,84 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Gather package facts
+      ansible.builtin.package_facts:
+
+    - name: Assert grafana is installed
+      ansible.builtin.assert:
+        that: "'grafana' in ansible_facts.packages"
+
+    - name: Assert grafana-server is active and enabled
+      ansible.builtin.systemd:
+        name: grafana-server
+      register: grafana_unit
+      failed_when: >
+        grafana_unit.status.ActiveState != 'active'
+        or grafana_unit.status.UnitFileState != 'enabled'
+
+    - name: Grafana answers on :3000 (fresh start can take a moment)
+      ansible.builtin.uri:
+        url: http://127.0.0.1:3000/api/health
+        return_content: true
+      register: grafana_health
+      retries: 12
+      delay: 5
+      until: grafana_health.status | default(0) == 200
+
+    - name: Assert the health payload reports a healthy database
+      ansible.builtin.assert:
+        that: "'ok' in (grafana_health.content | default(''))"
+
+    - name: Read the provisioned datasources
+      ansible.builtin.slurp:
+        src: /etc/grafana/provisioning/datasources/procal.yml
+      register: grafana_ds_raw
+
+    - name: Assert all three datasources point at the contract ports
+      ansible.builtin.assert:
+        that:
+          - "'3100' in ds"
+          - "'9009' in ds"
+          - "'3200' in ds"
+      vars:
+        ds: "{{ grafana_ds_raw.content | b64decode }}"
+
+    - name: Look up the backend service users
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ item }}"
+      loop: [loki, mimir, tempo]
+
+    - name: Stat binaries, symlinks, configs and units of the S3-backed trio
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      register: grafana_trio_files
+      loop:
+        - /usr/local/bin/loki
+        - /usr/local/bin/mimir
+        - /usr/local/bin/tempo
+        - /etc/loki/loki.yml
+        - /etc/mimir/mimir.yml
+        - /etc/tempo/tempo.yml
+        - /etc/systemd/system/loki.service
+        - /etc/systemd/system/mimir.service
+        - /etc/systemd/system/tempo.service
+
+    - name: Assert the trio is fully installed
+      ansible.builtin.assert:
+        that: item.stat.exists
+        fail_msg: "expected {{ item.item }} to exist"
+      loop: "{{ grafana_trio_files.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Assert the trio is enabled but NOT running (gated in this scenario)
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+      register: grafana_trio_units
+      failed_when: >
+        grafana_trio_units.status.UnitFileState != 'enabled'
+        or grafana_trio_units.status.ActiveState == 'active'
+      loop: [loki, mimir, tempo]
