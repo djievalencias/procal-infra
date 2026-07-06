@@ -4,8 +4,10 @@
 #   test, then terraform plan for shared/staging/prod via OIDC). Never mutates.
 # branches.main: plan all three configs (one auto, read-only step) up front, then
 #   apply each behind a MANUAL gate, in shared -> staging -> prod order.
-# custom: manually-run plan-<env> / apply-<env> for shared|staging|prod, plus the
-#   infra-oidc-smoke check. OIDC -> learner-atlantis-role (no boundary).
+# custom: manually-run plan-<env> / apply-<env> for shared|staging|prod, an
+#   apply-targeted lane (CONFIG + TARGETS vars -> saved-plan artifact -> manual
+#   apply of exactly that plan), plus the infra-oidc-smoke check.
+#   OIDC -> learner-atlantis-role (no boundary).
 #
 # bootstrap is intentionally NOT here (local, run-once, LOCAL state).
 
@@ -207,6 +209,65 @@ pipelines:
     # branch you choose. plan-* is read-only; triggering an apply-* IS the approval
     # (custom pipelines are already manual). Mind the dependency order: if shared
     # changed, run apply-shared before apply-staging / apply-prod.
+
+    # Surgical apply of specific resource addresses (Atlantis-style "apply
+    # exactly the plan you reviewed"). Unlike apply-<env> — which re-plans and
+    # -auto-approves whatever the world looks like at click time — step 2 here
+    # applies the SAVED plan artifact from step 1: what you read in the plan log
+    # is byte-for-byte what executes, and terraform refuses ("saved plan is
+    # stale") if state moved in between. Use to fence blast radius when the full
+    # plan carries unrelated drift; afterwards the full plan should still
+    # converge to zero — -target is surgery, not routine ops.
+    #   CONFIG:  shared | staging | prod
+    #   TARGETS: space-separated resource addresses, e.g.
+    #            "aws_route.vpn_clients_staging module.network.aws_vpc_security_group_ingress_rule.staging_maps_https"
+    apply-targeted:
+      - variables:
+          - name: CONFIG
+            default: shared
+            allowed-values: [shared, staging, prod]
+          - name: TARGETS
+      - step:
+          name: plan (targeted, saved as artifact)
+          oidc: true
+          script:
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+            - export AWS_REGION=ap-southeast-3
+            - |
+              set -e
+              [ -n "$TARGETS" ] || { echo "TARGETS is required (space-separated resource addresses)"; exit 1; }
+              case "$CONFIG" in
+                shared) DIR=terraform/shared ;;
+                staging|prod) DIR=terraform/envs/$CONFIG ;;
+                *) echo "CONFIG must be shared|staging|prod"; exit 1 ;;
+              esac
+              FLAGS=""
+              for t in $TARGETS; do FLAGS="$FLAGS -target=$t"; done
+              terraform -chdir="$DIR" init -input=false
+              terraform -chdir="$DIR" plan -input=false -no-color $FLAGS -out=targeted.tfplan
+          artifacts:
+            - terraform/**/targeted.tfplan
+      - step:
+          name: apply (exactly the saved plan)
+          oidc: true
+          trigger: manual   # read the plan log above, then click
+          script:
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+            - export AWS_REGION=ap-southeast-3
+            - |
+              set -e
+              case "$CONFIG" in
+                shared) DIR=terraform/shared ;;
+                staging|prod) DIR=terraform/envs/$CONFIG ;;
+                *) echo "CONFIG must be shared|staging|prod"; exit 1 ;;
+              esac
+              terraform -chdir="$DIR" init -input=false
+              # a saved plan needs no -auto-approve: the plan IS the approval
+              terraform -chdir="$DIR" apply -input=false -no-color targeted.tfplan
     shared:
       - step:
           name: plan-shared
