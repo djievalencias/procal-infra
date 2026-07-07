@@ -48,11 +48,6 @@ variable "atlantis_instance_type" {
   description = "Instance type for the Atlantis server."
 }
 
-variable "atlantis_version" {
-  type        = string
-  description = "Atlantis release version installed by the bootstrap user_data."
-}
-
 variable "atlantis_hostname" {
   type        = string
   description = "Public hostname for the Atlantis ALB (Bitbucket must resolve + reach it)."
@@ -62,21 +57,6 @@ variable "atlantis_bitbucket_ip_cidrs" {
   type        = list(string)
   default     = []
   description = "Bitbucket's published webhook source IP CIDRs — the ONLY sources allowed inbound (443) on the public Atlantis EC2 SG. Normally auto-filled from Atlassian's IP-ranges feed; set this only to override. Empty + no feed = no inbound allowed (instance built but unreachable)."
-}
-
-variable "atlantis_bitbucket_user" {
-  type        = string
-  description = "Bitbucket username Atlantis authenticates as (atlantis server --bitbucket-user)"
-}
-
-variable "atlantis_bitbucket_api_user" {
-  type        = string
-  description = "Bitbucket API username Atlantis authenticates as (atlantis server --bitbucket-api-user)"
-}
-
-variable "atlantis_repo_allowlist" {
-  type        = string
-  description = "Repos Atlantis operates on (atlantis server --repo-allowlist)."
 }
 
 variable "sonarqube_data_volume_size" {
