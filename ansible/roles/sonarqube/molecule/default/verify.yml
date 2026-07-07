@@ -8,8 +8,8 @@
 
     - name: Assert Java is installed
       ansible.builtin.assert:
-        that: "'openjdk-17-jre-headless' in ansible_facts.packages"
-        fail_msg: "expected apt package 'openjdk-17-jre-headless' to be installed"
+        that: "'openjdk-21-jdk-headless' in ansible_facts.packages"
+        fail_msg: "expected apt package 'openjdk-21-jdk-headless' to be installed"
 
     - name: Look up the sonarqube group
       ansible.builtin.getent:
