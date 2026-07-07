@@ -16,3 +16,13 @@ resource "aws_route53_record" "grafana" {
   name    = "${var.name_prefix}-grafana.private.devopsinstitute.id"
   records = [module.grafana_ec2.private_ip]
 }
+# The sonarqube nginx vhost has served this name since day one — the record
+# just never existed (the name predates our split-horizon zone). Same shape as
+# the grafana record above.
+resource "aws_route53_record" "sonarqube" {
+  zone_id = aws_route53_zone.private.zone_id
+  type    = "A"
+  ttl     = 300
+  name    = "${var.name_prefix}-sonarqube.private.devopsinstitute.id"
+  records = [module.sonarqube_ec2.private_ip]
+}
