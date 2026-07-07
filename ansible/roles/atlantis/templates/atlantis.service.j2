@@ -1,0 +1,16 @@
+[Unit]
+Description=Atlantis (Terraform PR automation)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=atlantis
+WorkingDirectory={{ atlantis_home }}
+Environment="ATLANTIS_SECRET_REGION={{ atlantis_secret_region }}"
+Environment="ATLANTIS_SECRET_NAME={{ atlantis_secret_name }}"
+ExecStart=/usr/local/bin/atlantis-start.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

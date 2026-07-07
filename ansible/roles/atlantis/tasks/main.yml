@@ -1,0 +1,71 @@
+---
+- name: Install packages (launcher deps)
+  ansible.builtin.apt:
+    name: [unzip, jq, awscli]
+    state: present
+    update_cache: true
+
+- name: Ensure the atlantis service user exists
+  ansible.builtin.user:
+    name: atlantis
+    system: true
+    home: "{{ atlantis_home }}"
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Create the atlantis home and data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: atlantis
+    group: atlantis
+    mode: "0755"
+  loop:
+    - "{{ atlantis_home }}"
+    - "{{ atlantis_home }}/data"
+
+- name: Check the installed Atlantis version
+  ansible.builtin.command:
+    cmd: /usr/local/bin/atlantis version
+  register: atlantis_installed
+  changed_when: false
+  failed_when: false
+
+- name: Download and install the Atlantis binary
+  ansible.builtin.unarchive:
+    src: "https://github.com/runatlantis/atlantis/releases/download/v{{ atlantis_version }}/atlantis_linux_amd64.zip"
+    dest: /usr/local/bin
+    remote_src: true
+    mode: "0755"
+  when: atlantis_installed.rc != 0 or atlantis_version not in atlantis_installed.stdout
+  notify: Restart atlantis
+
+- name: Install the repo-level apply requirements
+  ansible.builtin.copy:
+    src: repos.yaml
+    dest: "{{ atlantis_home }}/repos.yaml"
+    owner: atlantis
+    group: atlantis
+    mode: "0644"
+  notify: Restart atlantis
+
+- name: Install the launcher (fetches secrets at service start)
+  ansible.builtin.template:
+    src: atlantis-start.sh.j2
+    dest: /usr/local/bin/atlantis-start.sh
+    mode: "0755"
+  notify: Restart atlantis
+
+- name: Install the atlantis systemd unit
+  ansible.builtin.template:
+    src: atlantis.service.j2
+    dest: /etc/systemd/system/atlantis.service
+    mode: "0644"
+  notify: Restart atlantis
+
+- name: Enable and start atlantis
+  ansible.builtin.systemd:
+    name: atlantis
+    enabled: true
+    state: started
+    daemon_reload: true

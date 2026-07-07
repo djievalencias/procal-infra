@@ -1,0 +1,22 @@
+#!/bin/bash
+
+set -euo pipefail
+
+SECRET_JSON="$(aws secretsmanager get-secret-value \
+  --secret-id "$ATLANTIS_SECRET_NAME" --region "$ATLANTIS_SECRET_REGION" \
+  --query SecretString --output text)"
+export ATLANTIS_BITBUCKET_TOKEN="$(echo "$SECRET_JSON" | jq -r .bitbucket_token)"
+export ATLANTIS_BITBUCKET_WEBHOOK_SECRET="$(echo "$SECRET_JSON" | jq -r .bitbucket_webhook_secret)"
+
+exec /usr/local/bin/atlantis server \
+  --atlantis-url="https://{{ atlantis_hostname }}" \
+  --bitbucket-user="{{ atlantis_bitbucket_user }}" \
+  --bitbucket-api-user="{{ atlantis_bitbucket_api_user }}" \
+  --bitbucket-token="$ATLANTIS_BITBUCKET_TOKEN" \
+  --bitbucket-webhook-secret="$ATLANTIS_BITBUCKET_WEBHOOK_SECRET" \
+  --repo-allowlist="{{ atlantis_repo_allowlist }}" \
+  --repo-config={{ atlantis_home }}/repos.yaml \
+  --data-dir={{ atlantis_home }}/data \
+  --port={{ atlantis_port }} \
+  --default-tf-version={{ atlantis_default_tf_version }} \
+  --write-git-creds
