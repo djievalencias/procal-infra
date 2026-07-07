@@ -1,8 +1,8 @@
 ---
-- name: Install Java 17 and unzip on Debian/Ubuntu
+- name: Install Java 21 JDK and unzip on Debian/Ubuntu
   apt:
     name:
-      - openjdk-17-jre-headless
+      - openjdk-21-jdk-headless
       - unzip
       - xfsprogs
     state: present

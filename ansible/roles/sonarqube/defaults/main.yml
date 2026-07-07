@@ -1,4 +1,4 @@
-sonarqube_version: "9.9.8.100196"
+sonarqube_version: "26.5.0.122743"
 sonarqube_download_url: "https://binaries.sonarsource.com/Distribution/sonarqube/sonarqube-{{ sonarqube_version }}.zip"
 
 sonarqube_user: "sonarqube"
