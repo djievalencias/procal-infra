@@ -12,3 +12,7 @@ sonarqube_temp_dir: "/opt/sonarqube/temp"
 sonarqube_data_device: "/dev/sdf"
 
 sonarqube_service_state: "started"
+# Bind address for SonarQube's web port. 0.0.0.0 so the in-VPC runner can scan
+# it directly on :9000 (SG-restricted to the runner); nginx fronts 443 for VPN
+# humans regardless.
+sonarqube_web_host: "0.0.0.0"

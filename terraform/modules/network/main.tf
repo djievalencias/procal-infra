@@ -416,6 +416,19 @@ resource "aws_vpc_security_group_ingress_rule" "runner_to_sonarqube" {
   referenced_security_group_id = aws_security_group.bitbucket_runner.id
   description                  = "HTTPS from the Bitbucket Runner to SonarQube."
 }
+resource "aws_vpc_security_group_ingress_rule" "runner_to_sonarqube_direct" {
+  security_group_id = aws_security_group.sonarqube.id
+  ip_protocol       = "tcp"
+  # The sonar-scanner is a Java client: it rejects the self-signed cert on the
+  # 443 nginx vhost (curl -k works, the scanner won't). So the runner talks to
+  # SonarQube DIRECT on 9000 over plain HTTP — safe box-to-box inside the
+  # private VPC. Without this the scanner SYN to :9000 is dropped and the CI
+  # step dies with "Connect timed out" getting the server version.
+  from_port                    = 9000
+  to_port                      = 9000
+  referenced_security_group_id = aws_security_group.bitbucket_runner.id
+  description                  = "SonarQube 9000 (plain HTTP) from the Bitbucket Runner (scanner)."
+}
 resource "aws_vpc_security_group_egress_rule" "sonarqube" {
   security_group_id = aws_security_group.sonarqube.id
   ip_protocol       = "-1"

@@ -2,3 +2,14 @@
 - name: Reload systemd
   systemd:
     daemon_reload: true
+
+# Config changes (sonar.properties) must actually bounce SonarQube — otherwise
+# a bind-address change like 127.0.0.1 -> 0.0.0.0 renders but never takes hold.
+# Gated like the grafana role: molecule holds the service "stopped", so a
+# render-triggered restart there must not start a container that can't run it.
+- name: Restart sonarqube
+  systemd:
+    name: sonarqube
+    state: restarted
+    daemon_reload: true
+  when: sonarqube_service_state == 'started'

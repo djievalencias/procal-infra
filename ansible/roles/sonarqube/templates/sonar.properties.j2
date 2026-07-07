@@ -1,5 +1,10 @@
 # {{ ansible_managed }}
-sonar.web.host=127.0.0.1
+# 0.0.0.0 (not 127.0.0.1): nginx still fronts TLS on 443 for humans on the VPN,
+# but the Bitbucket runner's Java sonar-scanner rejects that self-signed cert,
+# so it must reach SonarQube DIRECT on :9000 over plain HTTP. That port is
+# firewalled to the runner SG only (runner_to_sonarqube_direct), so binding all
+# interfaces stays private. Loopback-only silently timed the scanner out.
+sonar.web.host={{ sonarqube_web_host }}
 sonar.web.port=9000
 sonar.path.data={{ sonarqube_data_dir }}
 sonar.path.temp={{ sonarqube_temp_dir }}

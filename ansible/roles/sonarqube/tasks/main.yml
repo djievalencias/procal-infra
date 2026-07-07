@@ -101,6 +101,7 @@
     owner: "{{ sonarqube_user }}"
     group: "{{ sonarqube_group }}"
     mode: "0640"
+  notify: Restart sonarqube
 
 - name: Install the SonarQube systemd service
   template:
