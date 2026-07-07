@@ -1,0 +1,42 @@
+---
+argument_specs:
+  main:
+    short_description: Atlantis (Terraform PR automation) as a plain-HTTP backend behind nginx.
+    description:
+      - Installs the Atlantis binary and a launcher that resolves the Bitbucket token/webhook
+        secret from Secrets Manager in memory at every service start (no secrets on disk).
+        Atlantis listens on plain HTTP; the nginx role terminates TLS on :443 in front of it
+        (self-signed — enable "skip certificate verification" on the Bitbucket webhook).
+        Converted from the Terraform user_data bootstrap.
+    options:
+      atlantis_hostname:
+        type: str
+        required: true
+        description: Public hostname (advertised atlantis-url via nginx). Single-sourced in inventory/group_vars/env_shared.yml.
+      atlantis_port:
+        type: int
+        description: Local plain-HTTP listen port behind nginx. Derived from app_ports.atlantis.
+      atlantis_version:
+        type: str
+        description: Atlantis release version to install — keep in lockstep with var.atlantis_version in tfvars.
+      atlantis_bitbucket_user:
+        type: str
+        description: Bitbucket username Atlantis authenticates as.
+      atlantis_bitbucket_api_user:
+        type: str
+        description: Bitbucket API username Atlantis authenticates as.
+      atlantis_repo_allowlist:
+        type: str
+        description: Repos Atlantis operates on (--repo-allowlist).
+      atlantis_secret_name:
+        type: str
+        description: Secrets Manager secret holding bitbucket_token + bitbucket_webhook_secret.
+      atlantis_secret_region:
+        type: str
+        description: Region of the secret.
+      atlantis_home:
+        type: str
+        description: Atlantis home/data directory.
+      atlantis_default_tf_version:
+        type: str
+        description: Terraform version Atlantis defaults to for plans.

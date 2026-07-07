@@ -12,7 +12,6 @@ name_prefix = "group5-procal"
 # Required: the mentor-owned unboundaried role Atlantis assumes to run Terraform.
 atlantis_instance_profile_name = "learner-atlantis-role"
 atlantis_instance_type         = "t3.small"
-atlantis_version               = "0.44.0"
 
 # Atlantis public hostname (Bitbucket must resolve + reach it). Defaults to:
 atlantis_hostname = "group5-procal-atlantis.devopsinstitute.id"
@@ -31,6 +30,3 @@ atlantis_bitbucket_ip_cidrs = [
   "185.166.140.0/22"
 ]
 
-atlantis_bitbucket_user     = "spangestu26"
-atlantis_bitbucket_api_user = "spangestu26@dev1.idserve.net"
-atlantis_repo_allowlist     = "bitbucket.org/academytools/procal-infra-5"
