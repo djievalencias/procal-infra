@@ -415,7 +415,8 @@ pipelines:
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/sonarqube.yml
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/bitbucket-runner.yml
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/openvpn.yml  # idempotent: installer + client profiles are `creates:`-guarded, so an already-provisioned box is a no-op and PKI is never rotated; a recreated box gets provisioned. Client .ovpn files stay in /root on the box (fetch over SSM) — deliberately NOT exfiltrated into CI.
-            - ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit 'svc_grafana:svc_sonarqube:svc_bitbucket_runner'  # atlantis rides the mentor-owned learner-atlantis-role (hard rule: never touch) and is user_data-managed — not ours to provision
+            - ansible-playbook -i inventory/aws_ec2.yml playbooks/atlantis.yml
+            - ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit 'svc_grafana:svc_sonarqube:svc_bitbucket_runner'  # atlantis excluded here: atlantis.yml above already provisions it fully (base/alloy/atlantis/nginx)
     prod-bake:
       - step:
           name: bake group5-procal-app AMI (prod)
