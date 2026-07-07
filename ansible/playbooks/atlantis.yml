@@ -1,0 +1,11 @@
+---
+- name: Provision the Atlantis server behind nginx
+  hosts: svc_atlantis
+  become: true
+  roles:
+    - base
+    - alloy
+    - atlantis
+    - nginx
+  vars:
+    service: atlantis

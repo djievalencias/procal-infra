@@ -47,16 +47,25 @@ argument_specs:
         description: Project label on all logs/metrics. From the EC2 Project tag when present; constant 'procal' otherwise.
       alloy_env:
         type: str
-        description: Environment label (staging/prod/shared). From the EC2 Environment tag on the push path; empty at bake (runtime value comes from endpoints.env via sys.env).
+        description: >-
+          Environment label (staging/prod/shared). From the EC2 Environment tag
+          on the push path; empty at bake (runtime value comes from
+          endpoints.env via sys.env).
       alloy_app:
         type: str
-        description: Service label on all logs/metrics. From the EC2 Service tag on the push path; empty at bake (runtime value comes from endpoints.env via sys.env).
+        description: >-
+          Service label on all logs/metrics. From the EC2 Service tag on the
+          push path; empty at bake (runtime value comes from endpoints.env via
+          sys.env).
       alloy_service_name:
         type: str
         description: The box's service name used for the app_ports gate. Same value as alloy_app (single source).
       alloy_app_port:
         type: str
-        description: Local port alloy scrapes /metrics from on app boxes. Looked up as app_ports[alloy_service_name] on the push path; empty at bake (runtime APP_PORT from endpoints.env).
+        description: >-
+          Local port alloy scrapes /metrics from on app boxes. Looked up as
+          app_ports[alloy_service_name] on the push path; empty at bake
+          (runtime APP_PORT from endpoints.env).
       alloy_tempo_otlp_http_port:
         type: int
         description: Local port the gated OTLP/HTTP trace receiver listens on (127.0.0.1) on app boxes. Derived from observability_ports.tempo_otlp.
