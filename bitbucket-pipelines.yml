@@ -12,6 +12,13 @@
 #   OIDC -> learner-atlantis-role (no boundary).
 #
 # bootstrap is intentionally NOT here (local, run-once, LOCAL state).
+#
+# RUNNERS: every step runs on the in-VPC self-hosted Docker runner
+# (runs-on: [self.hosted, linux, procalvpc]) to avoid Bitbucket cloud minutes.
+# The ONE exception is `molecule`, which stays on the cloud runner — its
+# runtime:cloud v3 + privileged docker-in-docker don't port to self-hosted.
+# Trade-off: the single runner box is a CI SPOF; if it's down, non-molecule
+# steps queue until it's back.
 
 image: hashicorp/terraform:1.15.6
 
@@ -30,6 +37,7 @@ pipelines:
       - parallel:
           - step:
               name: fmt + validate + test
+              runs-on: [self.hosted, linux, procalvpc]
               caches:
                 - tfplugins
               script:
@@ -52,6 +60,7 @@ pipelines:
                   done
           - step:
               name: tflint
+              runs-on: [self.hosted, linux, procalvpc]
               image: ghcr.io/terraform-linters/tflint:v0.52.0
               script:
                 - tflint --init
@@ -86,6 +95,7 @@ pipelines:
                 - cd ../grafana && molecule test
           - step:
               name: trivy (secret + misconfig)
+              runs-on: [self.hosted, linux, procalvpc]
               image: alpine:3.20
               script:
                 # Install Trivy into a plain shell image — the aquasec/trivy image's
@@ -102,6 +112,7 @@ pipelines:
                 - trivy config --severity HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore terraform/
       - step:
           name: plan (shared, staging, prod)
+          runs-on: [self.hosted, linux, procalvpc]
           oidc: true
           caches:
             - tfplugins
@@ -129,6 +140,7 @@ pipelines:
 
       - step:
           name: infracost (cost breakdown + threshold gate)
+          runs-on: [self.hosted, linux, procalvpc]
           image: infracost/infracost:ci-0.10
           script:
             # INFRACOST_API_KEY (secured repo var) is the only secret needed — it
@@ -159,6 +171,7 @@ pipelines:
       # shared's CURRENT state — if this merge changes shared, apply shared first.
       - step:
           name: plan-all (shared, staging, prod)
+          runs-on: [self.hosted, linux, procalvpc]
           oidc: true
           script:
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
@@ -174,6 +187,7 @@ pipelines:
               done
       - step:
           name: apply-shared
+          runs-on: [self.hosted, linux, procalvpc]
           oidc: true
           trigger: manual
           deployment: test # built-in tier (network/shared); no env to create
@@ -186,6 +200,7 @@ pipelines:
             - terraform -chdir=terraform/shared apply -input=false -no-color -auto-approve
       - step:
           name: apply-staging
+          runs-on: [self.hosted, linux, procalvpc]
           oidc: true
           trigger: manual
           deployment: staging
@@ -198,6 +213,7 @@ pipelines:
             - terraform -chdir=terraform/envs/staging apply -input=false -no-color -auto-approve
       - step:
           name: apply-prod
+          runs-on: [self.hosted, linux, procalvpc]
           oidc: true
           trigger: manual
           deployment: production
@@ -234,6 +250,7 @@ pipelines:
           - name: TARGETS
       - step:
           name: plan (targeted, saved as artifact)
+          runs-on: [self.hosted, linux, procalvpc]
           oidc: true
           script:
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
@@ -256,6 +273,7 @@ pipelines:
             - terraform/**/targeted.tfplan
       - step:
           name: apply (exactly the saved plan)
+          runs-on: [self.hosted, linux, procalvpc]
           oidc: true
           trigger: manual   # read the plan log above, then click
           script:
@@ -276,6 +294,7 @@ pipelines:
     shared:
       - step:
           name: plan-shared
+          runs-on: [self.hosted, linux, procalvpc]
           oidc: true
           script:
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
@@ -286,6 +305,7 @@ pipelines:
             - terraform -chdir=terraform/shared plan -input=false -no-color
       - step:
           name: apply-shared
+          runs-on: [self.hosted, linux, procalvpc]
           oidc: true
           trigger: manual
           script:
@@ -298,6 +318,7 @@ pipelines:
     staging:
       - step:
           name: plan-staging
+          runs-on: [self.hosted, linux, procalvpc]
           oidc: true
           script:
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
@@ -308,6 +329,7 @@ pipelines:
             - terraform -chdir=terraform/envs/staging plan -input=false -no-color
       - step:
           name: apply-staging
+          runs-on: [self.hosted, linux, procalvpc]
           oidc: true
           trigger: manual
           script:
@@ -320,6 +342,7 @@ pipelines:
     prod:
       - step:
           name: plan-prod
+          runs-on: [self.hosted, linux, procalvpc]
           oidc: true
           script:
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
@@ -330,6 +353,7 @@ pipelines:
             - terraform -chdir=terraform/envs/prod plan -input=false -no-color
       - step:
           name: apply-prod
+          runs-on: [self.hosted, linux, procalvpc]
           oidc: true
           trigger: manual
           script:
@@ -363,6 +387,7 @@ pipelines:
     integration-tests:
       - step:
           name: integration tests (s3, sns-sqs, instance-iam — real apply/destroy)
+          runs-on: [self.hosted, linux, procalvpc]
           oidc: true
           script:
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
@@ -378,11 +403,13 @@ pipelines:
     staging-deploy:
       - step:
           name: ansible provision + deploy (staging, via SSM)
-          # Runs on the DEFAULT Bitbucket cloud runner — NOT the in-VPC self-hosted
-          # runner. Ansible's community.aws.aws_ssm connection reaches instances via
-          # the SSM API + the instance's outbound agent, so it needs no network path
-          # into the VPC. The cloud runner has no AWS CLI / session-manager-plugin,
-          # so we install ansible-core + boto3 + awscli (pip) and the SSM plugin.
+          runs-on: [self.hosted, linux, procalvpc]
+          # Runs on the in-VPC self-hosted Docker runner (migrated off Bitbucket
+          # cloud minutes). Ansible's community.aws.aws_ssm reaches instances via the
+          # SSM API (public endpoint, over the box's NAT egress) + the instance's
+          # outbound agent. The python:3.12-slim step image ships no AWS CLI /
+          # session-manager-plugin, so we install ansible-core + boto3 + awscli (pip)
+          # and the SSM plugin here.
           image: python:3.12-slim
           oidc: true
           script:
@@ -419,6 +446,7 @@ pipelines:
           - name: LIMIT
       - step:
           name: ansible-playbook (custom, via SSM)
+          runs-on: [self.hosted, linux, procalvpc]
           image: python:3.12-slim
           oidc: true
           script:
@@ -446,6 +474,7 @@ pipelines:
     shared-deploy:
       - step:
           name: ansible provision shared services (sonarqube + runners + vpn + nginx, via SSM)
+          runs-on: [self.hosted, linux, procalvpc]
           # Provisions the SHARED support boxes (env_shared). Run after any
           # apply-shared that (re)creates them — their provisioning lives only
           # here, so a replaced instance comes back empty until this runs.
@@ -474,6 +503,7 @@ pipelines:
     prod-bake:
       - step:
           name: bake group5-procal-app AMI (prod)
+          runs-on: [self.hosted, linux, procalvpc]
           # python:3.12-slim (glibc) — the AWS session-manager-plugin ships as a
           # glibc .deb and won't run on alpine/musl. The Packer build connects to
           # the temp instance over SSM (ssh_interface = session_manager), so the
@@ -500,14 +530,16 @@ pipelines:
           - name: DEPLOY_SHA
       - step:
           name: promote + deploy (prod, via SSM)
+          runs-on: [self.hosted, linux, procalvpc]
           # NO trigger:manual — Bitbucket forbids a manual FIRST step, and
           # launching this custom pipeline + typing APP/DEPLOY_SHA is already
           # the deliberate, audited human gate.
-          # Runs on the DEFAULT Bitbucket cloud runner — NOT the in-VPC self-hosted
-          # runner. Ansible's community.aws.aws_ssm connection reaches instances via
-          # the SSM API + the instance's outbound agent, so it needs no network path
-          # into the VPC. The cloud runner has no AWS CLI / session-manager-plugin,
-          # so we install ansible-core + boto3 + awscli (pip) and the SSM plugin.
+          # Runs on the in-VPC self-hosted Docker runner (migrated off Bitbucket
+          # cloud minutes). Ansible's community.aws.aws_ssm reaches instances via the
+          # SSM API (public endpoint, over the box's NAT egress) + the instance's
+          # outbound agent. The python:3.12-slim step image ships no AWS CLI /
+          # session-manager-plugin, so we install ansible-core + boto3 + awscli (pip)
+          # and the SSM plugin here.
           image: python:3.12-slim
           oidc: true
           script:
