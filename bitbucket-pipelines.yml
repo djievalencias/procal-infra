@@ -6,7 +6,9 @@
 #   apply each behind a MANUAL gate, in shared -> staging -> prod order.
 # custom: manually-run plan-<env> / apply-<env> for shared|staging|prod, an
 #   apply-targeted lane (CONFIG + TARGETS vars -> saved-plan artifact -> manual
-#   apply of exactly that plan), plus the infra-oidc-smoke check.
+#   apply of exactly that plan), a deploy-playbook lane (PLAYBOOK + LIMIT vars ->
+#   run ONE ansible playbook, vs shared-deploy's full sweep), the shared-deploy/
+#   staging-deploy/bake/prod-deploy ansible+packer lanes, plus infra-oidc-smoke.
 #   OIDC -> learner-atlantis-role (no boundary).
 #
 # bootstrap is intentionally NOT here (local, run-once, LOCAL state).
@@ -389,6 +391,52 @@ pipelines:
             - cd ansible && chmod go-w . && ansible-galaxy collection install -r requirements.yml  # chmod: Bitbucket's build dir is world-writable, which makes ansible IGNORE ansible.cfg (roles_path!)
             - export ANSIBLE_ROLES_PATH="$(pwd)/roles"  # belt-and-braces: works even if cfg discovery still refuses
             - ansible-playbook -i inventory/aws_ec2.yml playbooks/site.yml --limit env_staging
+    # Run ONE ansible playbook on demand. shared-deploy runs the whole sweep;
+    # this re-runs just the one that failed (or that you just changed) without
+    # re-touching the others. Same OIDC + regional-STS + SSM boilerplate.
+    #   PLAYBOOK: which file under ansible/playbooks/ to run.
+    #   LIMIT:    optional ansible --limit pattern — REQUIRED for site.yml (its
+    #             first play is `hosts: all`; guarded below). Examples:
+    #             svc_sonarqube · svc_openvpn · svc_atlantis · env_staging ·
+    #             "svc_maps:&env_prod"
+    deploy-playbook:
+      - variables:
+          - name: PLAYBOOK
+            default: sonarqube.yml
+            allowed-values:
+              - sonarqube.yml
+              - bitbucket-runner.yml
+              - openvpn.yml
+              - atlantis.yml
+              - deploy.yml
+              - site.yml
+          - name: LIMIT
+      - step:
+          name: ansible-playbook (custom, via SSM)
+          image: python:3.12-slim
+          oidc: true
+          script:
+            - export AWS_REGION=ap-southeast-3
+            - export AWS_STS_REGIONAL_ENDPOINTS=regional  # opt-in region: global-endpoint STS tokens are InvalidToken
+            - export AWS_WEB_IDENTITY_TOKEN_FILE=$(pwd)/web-identity-token
+            - echo "$BITBUCKET_STEP_OIDC_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+            - export AWS_ROLE_ARN=arn:aws:iam::092201262369:role/learner-atlantis-role
+            - apt-get update && apt-get install -y --no-install-recommends curl unzip
+            - curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o /tmp/smp.deb && dpkg -i /tmp/smp.deb
+            - pip install --quiet ansible-core boto3 awscli
+            - cd ansible && chmod go-w . && ansible-galaxy collection install -r requirements.yml  # chmod: world-writable build dir makes ansible ignore ansible.cfg (roles_path!)
+            - export ANSIBLE_ROLES_PATH="$(pwd)/roles"
+            - |
+              set -eu
+              if [ "$PLAYBOOK" = "site.yml" ] && [ -z "${LIMIT:-}" ]; then
+                echo "REFUSING: site.yml's first play is 'hosts: all' — set LIMIT (e.g. env_staging) to scope it." >&2
+                exit 1
+              fi
+              LIMIT_FLAG=""
+              [ -n "${LIMIT:-}" ] && LIMIT_FLAG="--limit $LIMIT"
+              echo "== ansible-playbook playbooks/$PLAYBOOK $LIMIT_FLAG =="
+              ansible-playbook -i inventory/aws_ec2.yml "playbooks/$PLAYBOOK" $LIMIT_FLAG
+
     shared-deploy:
       - step:
           name: ansible provision shared services (sonarqube + runners + vpn + nginx, via SSM)
