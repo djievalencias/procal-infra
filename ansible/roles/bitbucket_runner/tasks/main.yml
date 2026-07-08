@@ -197,9 +197,66 @@
     state: started
 
 - name: Add the runner user to the docker group
-  # So the (future) docker-runner wrapper can reach the socket without sudo.
-  # Group membership is picked up when that unit starts.
+  # So the docker-runner wrapper can reach the socket without sudo. Group
+  # membership is picked up when the unit starts.
   ansible.builtin.user:
     name: "{{ bitbucket_runner_user }}"
     groups: docker
     append: true
+
+# ── Docker runner provisioning (linux runners; coexist with shell) ───────────
+- name: Create a Docker-runner directory per repo
+  ansible.builtin.file:
+    path: "{{ bitbucket_runner_docker_dir }}/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  loop: "{{ bitbucket_runner_docker_repos }}"
+
+- name: Install the bitbucket-docker-runner@ template unit
+  ansible.builtin.template:
+    src: bitbucket-docker-runner@.service.j2
+    dest: /etc/systemd/system/bitbucket-docker-runner@.service
+    mode: "0644"
+
+- name: Reload systemd (docker-runner instances start after registration)
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+# Self-revive from the SAME bootstrap secret, key "<repo>-docker" (holds the
+# UI-issued `docker run ...` command). Absent key => that repo stays unregistered.
+- name: Render Docker-runner wrappers from the registration secret
+  ansible.builtin.copy:
+    dest: "{{ bitbucket_runner_docker_dir }}/{{ item }}/start-docker-runner.sh"
+    owner: root
+    group: root
+    mode: "0700"
+    content: |
+      #!/usr/bin/env bash
+      # Rendered from Secrets Manager ({{ bitbucket_runner_registration_secret }})
+      # key "{{ item }}-docker" — do NOT edit; update the secret + re-run the
+      # bitbucket-runner playbook.
+      set -euo pipefail
+      CMD='{{ bitbucket_runner_reg[item ~ "-docker"] }}'
+      # Clear any stale container of the same --name (unclean stop leaves it
+      # behind and `docker run --name X` would then fail "name in use").
+      NAME="$(printf '%s\n' "$CMD" | grep -oE -- '--name [^ ]+' | awk '{print $2}')"
+      [ -n "$NAME" ] && docker rm -f "$NAME" >/dev/null 2>&1 || true
+      # systemd has no TTY -> drop -it; --rm so a graceful stop leaves nothing.
+      CMD="${CMD/ -it / }"
+      case "$CMD" in *" --rm "*) : ;; *) CMD="${CMD/container run/container run --rm}" ;; esac
+      exec $CMD
+  loop: "{{ bitbucket_runner_docker_repos }}"
+  when: bitbucket_runner_reg[item ~ '-docker'] is defined
+  register: bitbucket_docker_wrappers
+
+- name: Enable + (re)start registered Docker runners
+  ansible.builtin.systemd:
+    name: "bitbucket-docker-runner@{{ item.item }}"
+    enabled: true
+    state: "{{ item.changed | ternary('restarted', 'started') }}"
+  loop: "{{ bitbucket_docker_wrappers.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: not (item.skipped | default(false))

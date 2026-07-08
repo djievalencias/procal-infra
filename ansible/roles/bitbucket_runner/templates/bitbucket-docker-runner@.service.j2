@@ -1,0 +1,22 @@
+# {{ ansible_managed }}
+# Template unit: one instance per Docker-runner repo —
+#   systemctl enable --now bitbucket-docker-runner@procal-infra
+# The runner itself is a container (Bitbucket's runner image); it launches each
+# pipeline step as a SIBLING container via the mounted docker socket, so this
+# runs as root (socket owner) and Requires the docker daemon. The wrapper
+# renders the `docker run ...` from the bootstrap secret and runs it FOREGROUND
+# (systemd tracks it) — see start-docker-runner.sh.
+[Unit]
+Description=Bitbucket Pipelines Docker runner (%i, labels self.hosted linux procalvpc)
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+WorkingDirectory={{ bitbucket_runner_docker_dir }}/%i
+ExecStart={{ bitbucket_runner_docker_dir }}/%i/start-docker-runner.sh
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

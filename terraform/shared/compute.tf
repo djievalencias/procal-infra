@@ -42,13 +42,13 @@ module "bitbucket_runner_ec2" {
   source      = "../modules/instance"
   name_prefix = var.name_prefix
   service     = "bitbucket-runner"
-  # t3.medium (4GB), was t3.small (2GB): ONE box hosts all three repo runners
-  # (boots/dora/maps), and SonarQube's JS/TS analyzer forks an embedded Node
-  # sized to available RAM — a single maps scan stacked on a Next.js build blew
-  # past 2GB with no swap, driving load avg to ~65 and OOM-risking the scanner
-  # (a 30-min crawl). 4GB clears a single scan; concurrent multi-repo scans are
-  # still tight (revisit to t3.large if that bites).
-  instance_type               = "t3.medium"
+  # t3.large (8GB): the box hosts the shell runners (Sonar, JS/TS analyzer forks
+  # a memory-hungry embedded Node — a single scan already OOM-thrashed t3.small)
+  # AND, as we migrate CI off Bitbucket cloud minutes, the new Docker runners:
+  # a per-repo idle runner container each (procal-infra/dora/maps/boots) plus
+  # containerized terraform/build/deploy steps. 4GB couldn't hold that alongside
+  # a Sonar scan; 8GB gives real headroom.
+  instance_type               = "t3.large"
   root_volume_size            = 20
   subnet_id                   = module.network.staging_private_subnet_ids[0]
   security_group_ids          = [module.network.sg_bitbucket_runner_id]
