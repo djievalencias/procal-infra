@@ -159,3 +159,47 @@
   loop_control:
     label: "{{ item.item }}"
   when: not (item.skipped | default(false))
+
+# ── Docker Engine (host prerequisite for the linux.docker runners) ───────────
+# Additive + independent of the shell runners above. A Linux Docker runner runs
+# as a container and launches each pipeline step as a sibling container via the
+# mounted docker socket, so the box needs Docker. Installing it does NOT touch
+# the shell runners or the Sonar path. (The docker-runner *launch* unit +
+# wrapper come in a follow-up, templated against a real UI registration.)
+- name: Add Docker signing key
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+
+- name: Add Docker apt repo
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [signed-by=/etc/apt/keyrings/docker.asc]
+      https://download.docker.com/linux/ubuntu
+      {{ ansible_distribution_release }} stable
+    filename: docker
+    state: present
+
+- name: Install Docker Engine
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+    state: present
+    update_cache: true
+
+- name: Enable and start Docker
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Add the runner user to the docker group
+  # So the (future) docker-runner wrapper can reach the socket without sudo.
+  # Group membership is picked up when that unit starts.
+  ansible.builtin.user:
+    name: "{{ bitbucket_runner_user }}"
+    groups: docker
+    append: true

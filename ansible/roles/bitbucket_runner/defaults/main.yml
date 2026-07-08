@@ -17,3 +17,18 @@ bitbucket_runner_scanner_version: 6.2.1.4610
 bitbucket_runner_scanner_url: >-
   https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-{{
   bitbucket_runner_scanner_version }}-linux-x64.zip
+
+# ── Docker runners (labels: self.hosted linux.docker procalvpc) ──────────────
+# Purpose: move CI off Bitbucket CLOUD minutes onto our own in-VPC box. Unlike
+# the SHELL runners above (which ignore `image:` and run on the host), a DOCKER
+# runner honors `image:` and runs each step in its container — so terraform,
+# node/go builds and the ansible deploys port over with just a `runs-on` line.
+# They COEXIST with the shell runners during migration (the shell ones keep the
+# Sonar steps until Phase 4), then the shell path is retired.
+# One process per repo (option a: parallel PR steps serialize on their runner).
+# Registration mirrors the shell flow: the UI-issued `docker run` command lands
+# in the bootstrap secret under a "<repo>-docker" key; the wrapper renders from
+# it. NOTE: molecule deliberately STAYS on cloud (its runtime:cloud + privileged
+# DinD don't port cleanly) — do not move it.
+bitbucket_runner_docker_repos: [procal-infra, dora, maps, boots]
+bitbucket_runner_docker_dir: /opt/bitbucket-runner-docker
