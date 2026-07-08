@@ -342,6 +342,12 @@ pipelines:
     infra-oidc-smoke:
       - step:
           name: OIDC smoke — assume learner-atlantis-role + terraform plan
+          # CANARY for the cloud->self-hosted migration: first step pinned to the
+          # in-VPC Docker runner. Proves a containerized step (top-level
+          # hashicorp/terraform image) + OIDC + S3-state network access work on
+          # our runner before the rest of the pipeline follows. Docker runner
+          # labels: self.hosted linux procalvpc.
+          runs-on: [self.hosted, linux, procalvpc]
           oidc: true
           script:
             - echo "$BITBUCKET_STEP_OIDC_TOKEN" > /tmp/web-identity-token
