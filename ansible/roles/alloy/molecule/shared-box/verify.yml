@@ -1,0 +1,23 @@
+---
+# Assert the CONTRACT of a non-app box: host metrics + logs still ship, but the
+# app-metrics scrape and the OTLP receiver are ABSENT (gate closed) — alloy must
+# never bind :4318 on the box where Tempo owns it.
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Read the rendered config
+      ansible.builtin.slurp:
+        src: /etc/alloy/config.alloy
+      register: alloy_cfg
+
+    - name: Gate is CLOSED — no app scrape, no OTLP receiver; host pipeline intact
+      ansible.builtin.assert:
+        that:
+          - "'prometheus.scrape \"app\"' not in cfg"
+          - "'otelcol' not in cfg"
+          - "'prometheus.exporter.unix' in cfg"
+          - "'http://grafana.test.internal:3100/loki/api/v1/push' in cfg"
+          - "'grafana\\-server\\.service' in cfg"
+      vars:
+        cfg: "{{ alloy_cfg.content | b64decode }}"

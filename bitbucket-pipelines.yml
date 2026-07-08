@@ -93,6 +93,7 @@ pipelines:
                 - cd ../sonarqube && molecule test
                 - cd ../nginx && molecule test
                 - cd ../grafana && molecule test
+                - cd ../alloy && molecule test --all
           - step:
               name: trivy (secret + misconfig)
               runs-on: [self.hosted, linux, procalvpc]

@@ -1,0 +1,5 @@
+---
+# Driver/platform/verifier come from the shared base config at the VCS root
+# (.config/molecule/config.yml) — auto-discovered, deep-merged under this file.
+scenario:
+  name: shared-box
