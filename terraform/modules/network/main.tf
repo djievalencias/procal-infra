@@ -523,6 +523,16 @@ resource "aws_vpc_security_group_ingress_rule" "atlantis_https" {
   cidr_ipv4         = each.value
   description       = "HTTPS from a Bitbucket webhook source range"
 }
+
+resource "aws_vpc_security_group_ingress_rule" "atlantis_https_vpn" {
+  security_group_id = aws_security_group.atlantis.id
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  cidr_ipv4         = var.staging_vpn_cidr
+  description       = "HTTPS from VPN clients to the Atlantis UI (private-zone name)"
+}
+
 resource "aws_vpc_security_group_egress_rule" "atlantis" {
   security_group_id = aws_security_group.atlantis.id
   ip_protocol       = "-1"

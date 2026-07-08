@@ -15,8 +15,9 @@
     path: "{{ nginx_cert_dir }}/server.csr"
     privatekey_path: "{{ nginx_cert_dir }}/server.key"
     common_name: "{{ nginx_server_name }}"
-    subject_alt_name:
-      - "DNS:{{ nginx_server_name }}"
+    subject_alt_name: >-
+      {{ ([nginx_server_name] + nginx_server_alias_names)
+         | map('regex_replace', '^', 'DNS:') | list }}
 
 - name: Generate self-signed cert
   community.crypto.x509_certificate:

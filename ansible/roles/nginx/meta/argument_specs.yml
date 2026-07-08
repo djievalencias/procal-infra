@@ -19,6 +19,13 @@ argument_specs:
         type: dict
         required: true
         description: Map of service name to the hostname nginx serves (cert CN + server_name).
+      nginx_server_aliases:
+        type: dict
+        default: {}
+        description: >-
+          Map of service name to a list of EXTRA names the vhost also answers for
+          (added to server_name and the cert SANs; CN stays nginx_server_name).
+          Empty for services without an entry. E.g. atlantis's private-zone name.
       nginx_cert_dir:
         type: str
         default: /etc/nginx/ssl
@@ -26,6 +33,10 @@ argument_specs:
       nginx_server_name:
         type: str
         description: Hostname nginx serves (cert CN + server_name). Derived as nginx_server_names[service]; fails loud if the service has no entry.
+      nginx_server_alias_names:
+        type: list
+        elements: str
+        description: Extra names for this host, derived as nginx_server_aliases[service] (default []). Added to server_name + cert SANs.
       nginx_app_port:
         type: int
         description: Local upstream port nginx proxies to. Derived as app_ports[service]; fails loud if the service has no entry.

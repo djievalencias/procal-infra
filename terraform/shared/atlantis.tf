@@ -26,3 +26,11 @@ resource "aws_route53_record" "atlantis" {
     }
   }
 }
+
+resource "aws_route53_record" "atlantis_private" {
+  zone_id = aws_route53_zone.private.zone_id
+  name    = "${var.name_prefix}-atlantis.private.devopsinstitute.id"
+  type    = "A"
+  ttl     = 300
+  records = [module.atlantis_ec2.private_ip]
+}

@@ -1,12 +1,12 @@
 server {
     listen 80;
-    server_name {{ nginx_server_name }};
+    server_name {{ ([nginx_server_name] + nginx_server_alias_names) | join(' ') }};
     return 301 https://$host$request_uri;
 }
 
 server {
     listen 443 ssl;
-    server_name {{ nginx_server_name }};
+    server_name {{ ([nginx_server_name] + nginx_server_alias_names) | join(' ') }};
 
     ssl_certificate     {{ nginx_cert_dir }}/server.crt;
     ssl_certificate_key {{ nginx_cert_dir }}/server.key;
