@@ -1,0 +1,58 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Gather package facts
+      ansible.builtin.package_facts:
+
+    - name: Alloy package is installed
+      ansible.builtin.assert:
+        that: "'alloy' in ansible_facts.packages"
+
+    - name: Read the rendered config
+      ansible.builtin.slurp:
+        src: /etc/alloy/config.alloy
+      register: alloy_cfg
+
+    - name: Config pushes to the observability backend and scrapes the app (gate OPEN)
+      ansible.builtin.assert:
+        that:
+          - "'http://grafana.test.internal:3100/loki/api/v1/push' in cfg"
+          - "'http://grafana.test.internal:9009/api/v1/push' in cfg"
+          - "'http://grafana.test.internal:4318/v1/traces' in cfg"
+          - "'prometheus.scrape \"app\"' in cfg"
+          - "'5173' in cfg"
+          - "'otelcol.receiver.otlp' in cfg"
+          - "'maps\\.service' in cfg"
+          # disk-space monitoring stays wired (the grafana-box-disk-full lesson)
+          - "'filesystem' in cfg"
+          - "'node_filesystem_(avail|size)_bytes' in cfg"
+          # metric allowlist keeps the app families; PII labels get dropped
+          - "'http_requests_total' in cfg"
+          - "'labeldrop' in cfg"
+          # the {% raw %} Loki go-templates survived rendering intact
+          - "'.level_word' in cfg"
+          # no half-rendered Ansible vars leaked through
+          - "'observability_host' not in cfg"
+          - "'alloy_app_port' not in cfg"
+      vars:
+        cfg: "{{ alloy_cfg.content | b64decode }}"
+
+    - name: The endpoints drop-in exists
+      ansible.builtin.stat:
+        path: /etc/systemd/system/alloy.service.d/10-endpoints-env.conf
+      register: alloy_dropin
+
+    - name: Drop-in present
+      ansible.builtin.assert:
+        that: alloy_dropin.stat.exists
+
+    - name: Alloy unit is enabled
+      ansible.builtin.systemd:
+        name: alloy
+      register: alloy_svc
+
+    - name: Unit enabled
+      ansible.builtin.assert:
+        that: alloy_svc.status.UnitFileState == 'enabled'

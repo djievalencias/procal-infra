@@ -1,0 +1,11 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+  vars:
+    app_ports: { maps: 5173, dora: 8000, grafana: 3000, sonarqube: 9000, atlantis: 4141 }
+    observability_host: grafana.test.internal
+    observability_ports: { loki: 3100, mimir: 9009, tempo: 3200, tempo_otlp: 4318 }
+    ec2_tags: { Project: procal, Environment: staging, Service: maps }
+  roles:
+    - alloy
