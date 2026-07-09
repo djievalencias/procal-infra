@@ -91,7 +91,7 @@ loki.relabel "journal" {
 
   rule {
     source_labels = ["__journal__systemd_unit"]
-    regex         = "({{ alloy_journal_units | map('regex_escape') | join('|') }})"
+    regex         = `({{ alloy_journal_units | map('regex_escape') | join('|') }})`
     action        = "keep"
   }
 
