@@ -16,6 +16,7 @@
   loop:
     - /etc/tempo
     - /var/lib/tempo
+    - /var/tempo
 
 - name: Download and extract the Tempo binary
   ansible.builtin.unarchive:

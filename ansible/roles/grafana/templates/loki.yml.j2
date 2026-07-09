@@ -12,6 +12,10 @@ common:
       store: inmemory
   replication_factor: 1
 
+ingester:
+  wal:
+    dir: /var/lib/loki/wal
+
 schema_config:
   configs:
     - from: 2024-01-01
