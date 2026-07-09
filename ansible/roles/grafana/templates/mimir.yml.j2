@@ -1,11 +1,15 @@
 {# VERIFY against Mimir {{ grafana_mimir_version }} docs before a live run — monolithic/S3 config is version-sensitive. #}
 multitenancy_enabled: false
 
-target: all,alertmanager,overrides-exporter
+target: all
 
 server:
   http_listen_port: {{ grafana_mimir_port }}
+  grpc_listen_port: {{ grafana_mimir_grpc_port }}
   log_level: info
+
+memberlist:
+  bind_port: {{ grafana_mimir_memberlist_port }}
 
 common:
   storage:
@@ -13,14 +17,20 @@ common:
     s3:
       bucket_name: {{ grafana_s3_bucket }}
       region: {{ grafana_s3_region }}
+      endpoint: s3.{{ grafana_s3_region }}.amazonaws.com
 
 blocks_storage:
   storage_prefix: {{ grafana_mimir_prefix }}
   tsdb:
     dir: /var/lib/mimir/tsdb
+  bucket_store:
+    sync_dir: /var/lib/mimir/tsdb-sync
+
+compactor:
+  data_dir: /var/lib/mimir/compactor
 
 ruler_storage:
-  storage_prefix: {{ grafana_mimir_prefix }}-ruler
+  storage_prefix: {{ grafana_mimir_prefix }}ruler
 
 ingester:
   ring:
