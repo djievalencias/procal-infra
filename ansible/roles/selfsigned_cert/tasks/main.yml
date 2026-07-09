@@ -1,0 +1,34 @@
+---
+- name: Install python cryptography (community.crypto runs on the target)
+  ansible.builtin.apt:
+    name: python3-cryptography
+    state: present
+    update_cache: true
+
+- name: Ensure the TLS cert directory exists
+  ansible.builtin.file:
+    path: "{{ selfsigned_cert_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Generate the private key
+  community.crypto.openssl_privatekey:
+    path: "{{ selfsigned_cert_dir }}/server.key"
+    size: 2048
+
+- name: Generate the CSR (CN + SANs)
+  community.crypto.openssl_csr:
+    path: "{{ selfsigned_cert_dir }}/server.csr"
+    privatekey_path: "{{ selfsigned_cert_dir }}/server.key"
+    common_name: "{{ selfsigned_cert_common_name }}"
+    subject_alt_name: >-
+      {{ ([selfsigned_cert_common_name] + selfsigned_cert_sans)
+         | map('regex_replace', '^', 'DNS:') | list }}
+
+- name: Generate the self-signed certificate
+  community.crypto.x509_certificate:
+    path: "{{ selfsigned_cert_dir }}/server.crt"
+    privatekey_path: "{{ selfsigned_cert_dir }}/server.key"
+    csr_path: "{{ selfsigned_cert_dir }}/server.csr"
+    provider: selfsigned
+    selfsigned_not_after: "+825d"

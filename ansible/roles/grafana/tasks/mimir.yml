@@ -23,8 +23,8 @@
     dest: /usr/local/bin/mimir
     mode: "0755"
   # GitHub release downloads are big (~100MB) and flake; retry beats a red CI.
-  register: mimir_download
-  until: mimir_download is succeeded
+  register: grafana_mimir_download
+  until: grafana_mimir_download is succeeded
   retries: 3
   delay: 5
 

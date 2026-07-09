@@ -4,3 +4,6 @@ nginx_server_names:
   grafana: group5-procal-grafana.private.devopsinstitute.id
   sonarqube: group5-procal-sonarqube.private.devopsinstitute.id
   atlantis: "{{ atlantis_hostname }}"
+nginx_server_aliases:
+  atlantis:
+    - group5-procal-atlantis.private.devopsinstitute.id

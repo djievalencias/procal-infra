@@ -1,11 +1,13 @@
 ---
 argument_specs:
   main:
-    short_description: Staging/shared TLS reverse proxy for procal services.
+    short_description: TLS reverse proxy for procal services (cert consumer).
     description:
-      - Installs nginx with a self-signed cert and reverse-proxies :443 to the
-        host's local service port. Selects the upstream port and public hostname
-        from the maps below, keyed by the host's `service`.
+      - Installs nginx and reverse-proxies :443 to the host's local service port,
+        selecting the upstream port and hostname from the maps below by `service`.
+      - nginx only CONSUMES the cert at nginx_ssl_certificate/_key — a provider
+        role must run first (selfsigned_cert by default, certbot for real certs;
+        the playbook picks the provider per box).
     options:
       service:
         type: str
@@ -19,13 +21,30 @@ argument_specs:
         type: dict
         required: true
         description: Map of service name to the hostname nginx serves (cert CN + server_name).
+      nginx_server_aliases:
+        type: dict
+        default: {}
+        description: >-
+          Map of service name to a list of EXTRA names the vhost also answers for
+          (added to server_name and the cert SANs; CN stays nginx_server_name).
+          Empty for services without an entry. E.g. atlantis's private-zone name.
       nginx_cert_dir:
         type: str
         default: /etc/nginx/ssl
-        description: Directory holding the generated self-signed cert and key.
+        description: Default directory the TLS paths below point into (selfsigned_cert's drop location).
+      nginx_ssl_certificate:
+        type: str
+        description: Certificate file nginx serves. Default = the selfsigned_cert pairing; override to a certbot live path for real certs.
+      nginx_ssl_certificate_key:
+        type: str
+        description: Private key file nginx serves. Same pairing rules as nginx_ssl_certificate.
       nginx_server_name:
         type: str
         description: Hostname nginx serves (cert CN + server_name). Derived as nginx_server_names[service]; fails loud if the service has no entry.
+      nginx_server_alias_names:
+        type: list
+        elements: str
+        description: Extra names for this host, derived as nginx_server_aliases[service] (default []). Added to server_name + cert SANs.
       nginx_app_port:
         type: int
         description: Local upstream port nginx proxies to. Derived as app_ports[service]; fails loud if the service has no entry.

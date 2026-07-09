@@ -27,8 +27,8 @@
       - tempo
     mode: "0755"
   # GitHub release downloads are big (~100MB) and flake; retry beats a red CI.
-  register: tempo_download
-  until: tempo_download is succeeded
+  register: grafana_tempo_download
+  until: grafana_tempo_download is succeeded
   retries: 3
   delay: 5
 

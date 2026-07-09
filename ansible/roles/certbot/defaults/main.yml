@@ -1,0 +1,3 @@
+---
+certbot_reload_service: nginx
+certbot_cert_name: "{{ certbot_domains | first }}"
