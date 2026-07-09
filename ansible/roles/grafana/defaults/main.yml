@@ -13,6 +13,10 @@ grafana_loki_port: "{{ observability_ports.loki }}"
 grafana_mimir_port: "{{ observability_ports.mimir }}"
 grafana_tempo_http_port: "{{ observability_ports.tempo }}"
 grafana_tempo_otlp_http_port: "{{ observability_ports.tempo_otlp }}"
+grafana_loki_grpc_port: 9096
+grafana_mimir_grpc_port: 9097
+grafana_tempo_grpc_port: 9095
+grafana_mimir_memberlist_port: 7947
 
 grafana_apt_key_url: https://apt.grafana.com/gpg.key
 grafana_apt_repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main"

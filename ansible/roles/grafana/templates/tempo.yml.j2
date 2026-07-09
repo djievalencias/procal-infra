@@ -1,6 +1,7 @@
 {# VERIFY against Tempo {{ grafana_tempo_version }} docs before a live run — storage/receiver config is version-sensitive. #}
 server:
   http_listen_port: {{ grafana_tempo_http_port }}
+  grpc_listen_port: {{ grafana_tempo_grpc_port }}
 
 distributor:
   receivers:

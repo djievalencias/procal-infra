@@ -3,6 +3,7 @@ auth_enabled: false
 
 server:
   http_listen_port: {{ grafana_loki_port }}
+  grpc_listen_port: {{ grafana_loki_grpc_port }}
 
 common:
   instance_addr: 127.0.0.1
