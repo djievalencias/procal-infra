@@ -100,8 +100,8 @@ run "asg_is_ha_and_sized" {
     error_message = "default sizing should be min=1, desired=1, max=2."
   }
   assert {
-    condition     = one(aws_autoscaling_group.this.launch_template).version == "$Latest"
-    error_message = "ASG must track the latest launch template version."
+    condition     = one(aws_autoscaling_group.this.instance_refresh).strategy == "Rolling"
+    error_message = "ASG must roll instances (instance_refresh Rolling) when its launch template version changes."
   }
 }
 

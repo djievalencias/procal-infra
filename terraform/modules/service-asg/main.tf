@@ -123,8 +123,13 @@ resource "aws_autoscaling_group" "this" {
   health_check_grace_period = 300
 
   launch_template {
-    id      = aws_launch_template.this.id
-    version = "$Latest"
+    id = aws_launch_template.this.id
+    # Pin the numeric latest version (NOT the literal "$Latest"): a re-bake+apply
+    # mints a new LT version, so this attribute changes, Terraform sees an ASG
+    # diff, and the instance_refresh below actually fires. With "$Latest" the ASG
+    # attribute never changes on a new LT version, so the refresh stays inert and
+    # a re-bake silently rolls nothing.
+    version = aws_launch_template.this.latest_version
   }
 
   # Roll the fleet automatically when the launch template changes (i.e. a
