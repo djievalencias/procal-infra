@@ -17,17 +17,23 @@
   hosts: [svc_grafana, svc_sonarqube]
   become: true
   roles:
+    - selfsigned_cert
     - nginx
   vars:
     service: "{{ ec2_tags.Service }}"
+    selfsigned_cert_common_name: "{{ nginx_server_names[service] }}"
+    selfsigned_cert_sans: "{{ nginx_server_aliases[service] | default([]) }}"
 
 - name: Setup nginx for app services (staging only)
   hosts: svc_maps:svc_dora:&env_staging
   become: true
   roles:
+    - selfsigned_cert
     - nginx
   vars:
     service: "{{ ec2_tags.Service }}"
+    selfsigned_cert_common_name: "{{ nginx_server_names[service] }}"
+    selfsigned_cert_sans: "{{ nginx_server_aliases[service] | default([]) }}"
 
 - name: Set up observability backend (Grafana, Loki, Mimir, Tempo)
   hosts: svc_grafana

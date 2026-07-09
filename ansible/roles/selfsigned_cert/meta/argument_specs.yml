@@ -1,0 +1,23 @@
+---
+argument_specs:
+  main:
+    short_description: Self-signed TLS certificate provider.
+    description:
+      - Generates a self-signed key/cert pair at selfsigned_cert_dir (server.key /
+        server.crt). One of the interchangeable cert PROVIDERS consumed by the nginx
+        role (the other is certbot/Let's Encrypt); pick per box in the playbook.
+        Idempotent via community.crypto state checks — never regenerates a valid cert.
+    options:
+      selfsigned_cert_common_name:
+        type: str
+        required: true
+        description: Certificate CN (and first SAN). Supplied by the play, e.g. nginx_server_names[service].
+      selfsigned_cert_sans:
+        type: list
+        elements: str
+        default: []
+        description: Extra SAN hostnames beyond the CN (e.g. a private-zone alias).
+      selfsigned_cert_dir:
+        type: str
+        default: /etc/nginx/ssl
+        description: Where server.key/server.crt land — matches the nginx role's default TLS paths.

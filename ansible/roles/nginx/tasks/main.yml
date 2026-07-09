@@ -1,10 +1,7 @@
 ---
-- name: Install nginx and python cryptography (for creating SSL certificates)
+- name: Install nginx
   ansible.builtin.import_tasks:
     file: install.yml
-- name: Create SSL certificate directory
-  ansible.builtin.import_tasks:
-    file: cert.yml
 
 - name: Configure nginx site
   ansible.builtin.import_tasks:

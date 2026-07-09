@@ -4,3 +4,5 @@ nginx_server_name: "{{ nginx_server_names[service] | mandatory }}"
 nginx_app_port: "{{ app_ports[service] | mandatory }}"
 nginx_server_aliases: {}
 nginx_server_alias_names: "{{ nginx_server_aliases[service] | default([]) }}"
+nginx_ssl_certificate: "{{ nginx_cert_dir }}/server.crt"
+nginx_ssl_certificate_key: "{{ nginx_cert_dir }}/server.key"
