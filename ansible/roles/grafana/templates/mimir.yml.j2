@@ -17,6 +17,7 @@ common:
     s3:
       bucket_name: {{ grafana_s3_bucket }}
       region: {{ grafana_s3_region }}
+      endpoint: s3.{{ grafana_s3_region }}.amazonaws.com
 
 blocks_storage:
   storage_prefix: {{ grafana_mimir_prefix }}

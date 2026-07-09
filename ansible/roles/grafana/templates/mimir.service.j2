@@ -6,6 +6,7 @@ Wants=network-online.target
 [Service]
 User=mimir
 Group=mimir
+WorkingDirectory=/var/lib/mimir
 ExecStart=/usr/local/bin/mimir -config.file=/etc/mimir/mimir.yml
 Restart=always
 RestartSec=3
