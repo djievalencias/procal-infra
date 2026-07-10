@@ -39,15 +39,9 @@ module "grafana_ec2" {
 }
 
 module "bitbucket_runner_ec2" {
-  source      = "../modules/instance"
-  name_prefix = var.name_prefix
-  service     = "bitbucket-runner"
-  # t3.large (8GB): the box hosts the shell runners (Sonar, JS/TS analyzer forks
-  # a memory-hungry embedded Node — a single scan already OOM-thrashed t3.small)
-  # AND, as we migrate CI off Bitbucket cloud minutes, the new Docker runners:
-  # a per-repo idle runner container each (procal-infra/dora/maps/boots) plus
-  # containerized terraform/build/deploy steps. 4GB couldn't hold that alongside
-  # a Sonar scan; 8GB gives real headroom.
+  source                      = "../modules/instance"
+  name_prefix                 = var.name_prefix
+  service                     = "bitbucket-runner"
   instance_type               = "t3.large"
   root_volume_size            = 20
   subnet_id                   = module.network.staging_private_subnet_ids[0]
@@ -55,4 +49,17 @@ module "bitbucket_runner_ec2" {
   instance_profile_name       = module.iam_bitbucket_runner.instance_profile_name
   associate_public_ip_address = false
   tags                        = { Service = "bitbucket-runner" }
+}
+
+module "gitea_runner_ec2" {
+  source                      = "../modules/instance"
+  name_prefix                 = var.name_prefix
+  service                     = "gitea-runner"
+  instance_type               = "t3.large"
+  root_volume_size            = 20
+  subnet_id                   = module.network.staging_private_subnet_ids[0]
+  security_group_ids          = [module.network.sg_gitea_runner_id]
+  instance_profile_name       = module.iam_gitea_runner.instance_profile_name
+  associate_public_ip_address = false
+  tags                        = { Service = "gitea-runner" }
 }
