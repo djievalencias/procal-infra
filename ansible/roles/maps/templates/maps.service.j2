@@ -21,6 +21,11 @@ EnvironmentFile=-{{ maps_dir }}/.env
 # them to the app-port contract (SGs/target group expect {{ maps_port }}).
 Environment=PORT={{ maps_port }}
 Environment=HOSTNAME=0.0.0.0
+# Export OTEL traces to the local alloy agent (OTLP/HTTP → forwarded to Tempo).
+# @vercel/otel is a no-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set; the endpoint
+# is always the local alloy on this box.
+Environment=OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
+Environment=OTEL_SERVICE_NAME=maps
 ExecStart=/usr/bin/node {{ maps_dir }}/server.js
 Restart=always
 RestartSec=3
