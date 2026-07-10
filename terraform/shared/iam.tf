@@ -108,6 +108,15 @@ module "iam_bitbucket_runner" {
   }
 }
 
+module "iam_gitea_runner" {
+  source      = "../modules/instance-iam"
+  name_prefix = var.name_prefix
+  service     = "gitea-runner"
+  policy_arns = {
+    ssm = aws_iam_policy.ssm_access.arn
+  }
+}
+
 # Instance profile for the ephemeral Packer build instance (prod-bake). Carries
 # only SSM core so `packer build` connects over Session Manager (no public SSH /
 # bastion). Profile name is stable — packer/app.pkr.hcl references it by name.

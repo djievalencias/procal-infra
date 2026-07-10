@@ -508,6 +508,20 @@ resource "aws_vpc_security_group_egress_rule" "bitbucket_runner" {
   description       = "All egress (package installs, plugin downloads via NAT)."
 }
 
+resource "aws_security_group" "gitea_runner" {
+  name        = "${local.name}-gitea-runner-sg"
+  description = "Gitea Actions runner. No inbound; polls Gitea outbound, pulls images/packages via NAT"
+  vpc_id      = aws_vpc.this.id
+  tags        = { Name = "${local.name}-gitea-runner-sg" }
+}
+
+resource "aws_vpc_security_group_egress_rule" "gitea_runner" {
+  security_group_id = aws_security_group.gitea_runner.id
+  ip_protocol       = "-1"
+  cidr_ipv4         = "0.0.0.0/0"
+  description       = "All egress (package installs, plugin downloads via NAT)."
+}
+
 resource "aws_security_group" "atlantis" {
   name        = "${local.name}-atlantis-sg"
   description = "Atlantis public EC2. Inbound 443 from Bitbucket webhook IPs only; egress all."
