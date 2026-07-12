@@ -149,6 +149,15 @@ cd packer && packer init app.pkr.hcl \
 Terraform service-asg / prod env config, then `apply-prod`. New instances boot
 the baked platform and self-deploy the current app SHA via `procal-boot.service`.
 
+**Same-commit re-bake is a no-op refusal (expected):** the AMI name is keyed to
+the commit (`group5-procal-app-<git_sha>`), so re-running `prod-bake` on a SHA
+that already has an AMI fails fast with `AMI Name: ... is used by an existing
+AMI` before launching anything. That's the idempotency guard working — prod is
+already on the image this commit would produce. To get a fresh bake, land a new
+commit on main (any change bumps the SHA). Don't reach for Packer's
+`force_deregister`: it would deregister the AMI the live launch template points
+at.
+
 ### 3. `prod-deploy` — promote + deploy one prod app (MANUAL, per-app)
 
 **When:** to promote a validated version to prod **without** rebaking. One run
