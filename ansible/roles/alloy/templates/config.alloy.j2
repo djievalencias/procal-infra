@@ -6,7 +6,7 @@ logging {
 // # Metrics / Mimir
 // ## System metrics (every box)
 prometheus.exporter.unix "node" {
-  set_collectors = ["cpu", "diskstats", "filesystem", "meminfo", "netdev", "time"]
+  set_collectors = ["cpu", "diskstats", "filesystem", "meminfo", "netdev", "stat", "time"]
 }
 
 discovery.relabel "node" {
