@@ -191,7 +191,7 @@ resource "aws_vpc_security_group_egress_rule" "prod_internal_alb_all" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# prod maps: 5173 from public ALB, SSH from VPN
+# prod maps: 5173 from public ALB
 resource "aws_security_group" "prod_maps" {
   name        = "${local.name}-prod-maps-sg"
   description = "prod maps ingress from the public ALB."
@@ -206,21 +206,13 @@ resource "aws_vpc_security_group_ingress_rule" "prod_maps_from_pubalb" {
   referenced_security_group_id = aws_security_group.prod_pubalb.id
   description                  = "maps :5173 from public ALB"
 }
-resource "aws_vpc_security_group_ingress_rule" "prod_maps_ssh" {
-  security_group_id = aws_security_group.prod_maps.id
-  ip_protocol       = "tcp"
-  from_port         = 22
-  to_port           = 22
-  cidr_ipv4         = var.staging_vpn_cidr
-  description       = "SSH from VPN"
-}
 resource "aws_vpc_security_group_egress_rule" "prod_maps_all" {
   security_group_id = aws_security_group.prod_maps.id
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# prod dora: 8000 from maps and public ALB, SSH from VPN
+# prod dora: 8000 from maps and public ALB
 resource "aws_security_group" "prod_dora" {
   name        = "${local.name}-prod-dora-sg"
   description = "prod dora ingress from maps and dora public ALB."
@@ -242,14 +234,6 @@ resource "aws_vpc_security_group_ingress_rule" "prod_dora_from_pubalb" {
   to_port                      = 8000
   referenced_security_group_id = aws_security_group.prod_pubalb.id
   description                  = "dora :8000 from shared public ALB (diego via host rule)"
-}
-resource "aws_vpc_security_group_ingress_rule" "prod_dora_ssh" {
-  security_group_id = aws_security_group.prod_dora.id
-  ip_protocol       = "tcp"
-  from_port         = 22
-  to_port           = 22
-  cidr_ipv4         = var.staging_vpn_cidr
-  description       = "SSH from VPN"
 }
 resource "aws_vpc_security_group_egress_rule" "prod_dora_all" {
   security_group_id = aws_security_group.prod_dora.id
@@ -303,21 +287,13 @@ resource "aws_vpc_security_group_ingress_rule" "staging_maps_app" {
   cidr_ipv4         = var.staging_vpn_cidr
   description       = "maps :5173 from VPN"
 }
-resource "aws_vpc_security_group_ingress_rule" "staging_maps_ssh" {
-  security_group_id = aws_security_group.staging_maps.id
-  ip_protocol       = "tcp"
-  from_port         = 22
-  to_port           = 22
-  cidr_ipv4         = var.staging_vpn_cidr
-  description       = "SSH from VPN"
-}
 resource "aws_vpc_security_group_egress_rule" "staging_maps_all" {
   security_group_id = aws_security_group.staging_maps.id
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# staging dora: 8000 from maps and VPN, SSH from VPN
+# staging dora: 8000 from maps and VPN
 resource "aws_security_group" "staging_dora" {
   name        = "${local.name}-staging-dora-sg"
   description = "staging dora ingress from maps and the VPN."
@@ -348,14 +324,6 @@ resource "aws_vpc_security_group_ingress_rule" "staging_dora_from_vpn" {
   to_port           = 8000
   cidr_ipv4         = var.staging_vpn_cidr
   description       = "dora :8000 from VPN (diego/developer testing)"
-}
-resource "aws_vpc_security_group_ingress_rule" "staging_dora_ssh" {
-  security_group_id = aws_security_group.staging_dora.id
-  ip_protocol       = "tcp"
-  from_port         = 22
-  to_port           = 22
-  cidr_ipv4         = var.staging_vpn_cidr
-  description       = "SSH from VPN"
 }
 resource "aws_vpc_security_group_egress_rule" "staging_dora_all" {
   security_group_id = aws_security_group.staging_dora.id
