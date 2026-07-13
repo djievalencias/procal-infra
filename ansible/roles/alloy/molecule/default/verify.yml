@@ -20,7 +20,8 @@
         that:
           - "'http://grafana.test.internal:3100/loki/api/v1/push' in cfg"
           - "'http://grafana.test.internal:9009/api/v1/push' in cfg"
-          - "'http://grafana.test.internal:4318/v1/traces' in cfg"
+          - "'http://grafana.test.internal:4318' in cfg"
+          - "'otelcol.exporter.otlphttp' in cfg"
           - "'prometheus.scrape \"app\"' in cfg"
           - "'5173' in cfg"
           - "'otelcol.receiver.otlp' in cfg"
