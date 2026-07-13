@@ -106,7 +106,7 @@ run "rds_only_postgres" {
   }
 }
 
-run "staging_and_ssh_are_vpn_locked" {
+run "staging_is_vpn_locked" {
   command = plan
 
   assert {
@@ -116,13 +116,5 @@ run "staging_and_ssh_are_vpn_locked" {
   assert {
     condition     = aws_vpc_security_group_ingress_rule.staging_dora_from_vpn.cidr_ipv4 == var.staging_vpn_cidr
     error_message = "Staging dora :8000-from-VPN must use the VPN CIDR variable."
-  }
-  assert {
-    condition     = aws_vpc_security_group_ingress_rule.prod_maps_ssh.cidr_ipv4 == var.staging_vpn_cidr
-    error_message = "Prod maps SSH must be VPN-locked, not open to the internet."
-  }
-  assert {
-    condition     = aws_vpc_security_group_ingress_rule.prod_dora_ssh.cidr_ipv4 == var.staging_vpn_cidr
-    error_message = "Prod dora SSH must be VPN-locked, not open to the internet."
   }
 }

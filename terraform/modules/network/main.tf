@@ -262,7 +262,7 @@ resource "aws_vpc_security_group_egress_rule" "prod_rds_all" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# staging maps: 5173 and SSH, VPN only
+# staging maps: 5173, VPN only
 resource "aws_security_group" "staging_maps" {
   name        = "${local.name}-staging-maps-sg"
   description = "staging maps ingress from the VPN."
