@@ -36,7 +36,7 @@ ALLOY_ENV
 chmod 0644 /etc/alloy/endpoints.env
 
 %{ if start_boot_service ~}
-# Baked AMI: pull the current release for this env and (re)start the service.
+systemctl try-restart alloy.service || true
 systemctl daemon-reload || true
 systemctl enable --now procal-boot.service || true
 %{ endif ~}
