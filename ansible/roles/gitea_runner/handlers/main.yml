@@ -1,0 +1,10 @@
+---
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Restart act_runner
+  ansible.builtin.systemd:
+    name: act-runner
+    state: restarted
+  when: gitea_runner_env_file.stat.exists | default(false)
