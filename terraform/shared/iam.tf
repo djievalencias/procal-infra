@@ -113,8 +113,8 @@ module "iam_gitea_runner" {
   name_prefix = var.name_prefix
   service     = "gitea-runner"
   policy_arns = {
-    ssm           = aws_iam_policy.ssm_access.arn
-    assume_deploy = aws_iam_policy.gitea_runner_assume_deploy.arn
+    ssm    = aws_iam_policy.ssm_access.arn
+    deploy = aws_iam_policy.gitea_runner_deploy.arn
   }
 }
 
@@ -129,29 +129,65 @@ module "iam_packer_build" {
     ssm = aws_iam_policy.ssm_access.arn
   }
 }
-# Gitea Actions deploy lanes: the runner's job containers assume the per-app
-# deploy roles (bootstrap's ci-oidc module) directly — Gitea Actions has no
-# OIDC id-token facility, so instance-profile -> AssumeRole replaces Bitbucket's
-# web-identity federation. Scoped to exactly the three deploy roles; the other
-# half of the handshake (the roles' trust policies naming this runner role) is
-# ci-oidc's runner_trust_role_arns.
+# Gitea Actions deploy lanes: the runner's instance role carries the deploy
+# permissions DIRECTLY — the union of the three per-app policies in bootstrap's
+# ci-oidc module. Gitea Actions has no OIDC id-token facility, and an
+# AssumeRole hop into the per-app deploy roles is impossible too: the mandatory
+# LearnerRoleBoundary-Ch1 allows no sts:* action at all, so any sts:AssumeRole
+# grant on a boundaried role is inert (the deploy roles' runner-trust
+# statements exist but can never be exercised — left in place because removing
+# them needs iam:UpdateAssumeRolePolicy, denied to every identity we hold).
+# Consequence, accepted: per-app isolation is lost on this runner — any job on
+# the box can deploy any of the three apps. All three repos share this runner,
+# and Bitbucket's per-app isolation came from OIDC sub claims Gitea can't mint.
 data "aws_caller_identity" "current" {}
 
-resource "aws_iam_policy" "gitea_runner_assume_deploy" {
-  name        = "${var.name_prefix}-gitea-runner-assume-deploy-policy"
-  description = "Allow the Gitea Actions runner to assume the per-app deploy roles."
-  tags        = { Name = "${var.name_prefix}-gitea-runner-assume-deploy-policy" }
+resource "aws_iam_policy" "gitea_runner_deploy" {
+  name        = "${var.name_prefix}-gitea-runner-deploy-policy"
+  description = "Gitea Actions staging-deploy lanes: artifact publish, staging pointer write, fleet converge, boots Lambda update (union of the per-app deploy roles; direct because the boundary blocks sts:AssumeRole)."
+  tags        = { Name = "${var.name_prefix}-gitea-runner-deploy-policy" }
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Sid    = "AssumeAppDeployRoles"
-      Effect = "Allow"
-      Action = "sts:AssumeRole"
-      Resource = [
-        for app in ["maps", "dora", "boots"] :
-        "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/group5-procal-deploy-${app}-role"
-      ]
-    }]
+    Statement = [
+      {
+        Sid    = "ArtifactPut"
+        Effect = "Allow"
+        Action = ["s3:PutObject", "s3:GetObject"]
+        Resource = [
+          for app in ["maps", "dora", "boots"] :
+          "arn:aws:s3:::group5-procal-artifacts/${app}/*"
+        ]
+      },
+      {
+        Sid      = "SsmSendCommand"
+        Effect   = "Allow"
+        Action   = ["ssm:SendCommand", "ssm:GetCommandInvocation", "ssm:ListCommandInvocations"]
+        Resource = "*"
+      },
+      {
+        Sid      = "SsmGetParameter"
+        Effect   = "Allow"
+        Action   = ["ssm:GetParameter", "ssm:GetParameters"]
+        Resource = "arn:aws:ssm:*:${data.aws_caller_identity.current.account_id}:parameter/group5-procal/*"
+      },
+      {
+        # ADR 0001: staging pointers only — the PROD pointer stays exclusive to
+        # the infra prod-deploy pipeline, exactly as on the Bitbucket roles.
+        Sid    = "SsmPutStagingPointer"
+        Effect = "Allow"
+        Action = ["ssm:PutParameter"]
+        Resource = [
+          for app in ["maps", "dora", "boots"] :
+          "arn:aws:ssm:*:${data.aws_caller_identity.current.account_id}:parameter/group5-procal/staging/${app}/current-sha"
+        ]
+      },
+      {
+        Sid      = "LambdaUpdate"
+        Effect   = "Allow"
+        Action   = ["lambda:UpdateFunctionCode", "lambda:UpdateFunctionConfiguration", "lambda:GetFunction"]
+        Resource = "arn:aws:lambda:*:${data.aws_caller_identity.current.account_id}:function:group5-procal-*-boots"
+      }
+    ]
   })
 }
