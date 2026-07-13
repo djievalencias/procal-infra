@@ -113,7 +113,8 @@ module "iam_gitea_runner" {
   name_prefix = var.name_prefix
   service     = "gitea-runner"
   policy_arns = {
-    ssm = aws_iam_policy.ssm_access.arn
+    ssm           = aws_iam_policy.ssm_access.arn
+    assume_deploy = aws_iam_policy.gitea_runner_assume_deploy.arn
   }
 }
 
@@ -127,4 +128,30 @@ module "iam_packer_build" {
   policy_arns = {
     ssm = aws_iam_policy.ssm_access.arn
   }
+}
+# Gitea Actions deploy lanes: the runner's job containers assume the per-app
+# deploy roles (bootstrap's ci-oidc module) directly — Gitea Actions has no
+# OIDC id-token facility, so instance-profile -> AssumeRole replaces Bitbucket's
+# web-identity federation. Scoped to exactly the three deploy roles; the other
+# half of the handshake (the roles' trust policies naming this runner role) is
+# ci-oidc's runner_trust_role_arns.
+data "aws_caller_identity" "current" {}
+
+resource "aws_iam_policy" "gitea_runner_assume_deploy" {
+  name        = "${var.name_prefix}-gitea-runner-assume-deploy-policy"
+  description = "Allow the Gitea Actions runner to assume the per-app deploy roles."
+  tags        = { Name = "${var.name_prefix}-gitea-runner-assume-deploy-policy" }
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid    = "AssumeAppDeployRoles"
+      Effect = "Allow"
+      Action = "sts:AssumeRole"
+      Resource = [
+        for app in ["maps", "dora", "boots"] :
+        "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/group5-procal-deploy-${app}-role"
+      ]
+    }]
+  })
 }

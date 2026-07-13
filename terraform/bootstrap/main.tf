@@ -51,6 +51,13 @@ module "ci_oidc" {
   bitbucket_oidc_issuer    = var.bitbucket_oidc_issuer
   bitbucket_oidc_audience  = var.bitbucket_oidc_audience
   app_repos                = var.app_repos
+
+  # The in-VPC Gitea Actions runner (shared/'s iam_gitea_runner role) deploys
+  # via AssumeRole — Gitea Actions has no OIDC id-token facility. The role is
+  # created by shared/, which applies after bootstrap; IAM validates AWS
+  # principals at policy-write time, so on a from-scratch account apply shared
+  # once before re-applying bootstrap with this set.
+  runner_trust_role_arns = ["arn:aws:iam::092201262369:role/group5-procal-gitea-runner-role"]
 }
 
 output "ci_artifacts_bucket" {

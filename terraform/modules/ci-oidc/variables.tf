@@ -24,6 +24,12 @@ variable "app_repos" {
   }
 }
 
+variable "runner_trust_role_arns" {
+  description = "Extra IAM role ARNs (e.g. the in-VPC Gitea Actions runner's instance role) allowed to sts:AssumeRole into every app deploy role. Gitea Actions has no OIDC id-token facility, so its deploy lanes authenticate instance-profile -> AssumeRole instead of web identity. Empty = Bitbucket OIDC only."
+  type        = list(string)
+  default     = []
+}
+
 variable "permissions_boundary_name" {
   description = "IAM permissions-boundary NAME on every deploy role. Learners account MANDATES LearnerRoleBoundary-Ch1. \"\" to disable."
   type        = string
