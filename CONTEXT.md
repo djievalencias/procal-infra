@@ -1,9 +1,10 @@
-# CONTEXT — procal deploy model glossary
+# CONTEXT — procal glossary
 
-Ubiquitous language for the maps/dora app deploy model. Terms only — design
-rationale lives in `docs/adr/`, operations in `docs/ansible-pipeline-runbook.md`.
+Ubiquitous language for the maps/dora app deploy model and the CI lanes. Terms
+only — design rationale lives in `docs/adr/`, operations in
+`docs/ansible-pipeline-runbook.md`.
 
-## Terms
+## Deploy model terms
 
 **Artifact** — an immutable build of one app, addressed by a **version id**:
 `s3://group5-procal-artifacts/<app>/<version-id>.tar.gz`. Built and published
@@ -46,3 +47,32 @@ user-data; tells a generic-AMI instance which single app it runs.
 **Generic AMI** — the one `group5-procal-app` image both prod ASGs boot: all
 runtimes + deploy machinery baked, **no app code**. App code always arrives by
 artifact pull.
+
+## CI lane terms
+
+**Test lane** — CI steps that produce a **verdict** on code quality (build,
+unit tests, lint, molecule) and nothing else: no artifacts published, no AWS
+mutated. Test lanes are the candidates for Gitea Actions.
+
+**Deploy lane** — CI steps that publish artifacts or mutate AWS (OIDC-authed).
+Deploy lanes run on Bitbucket, always — they are never migrated.
+
+**Thin PR gate** — the one test step retained in Bitbucket's PR pipeline after
+a repo's test lane moves to Gitea, so a red build still blocks merging. Exists
+because Gitea runs report nothing back to Bitbucket PRs.
+
+**Mirror-sync trigger** — the Bitbucket pipeline step that pokes Gitea to pull
+a repo's mirror, making CI-on-mirror event-driven. The mirror's periodic sync
+interval is only a backstop, never the mechanism.
+
+**Parallel-run** — the trust-building window in which a repo's test lane runs
+on both Bitbucket and Gitea. Exits only on demonstrated trigger reliability
+plus verdict agreement; then the Bitbucket copy is trimmed to the thin PR gate.
+
+**Parity first** — the parallel-run rule that a Gitea workflow replicates its
+Bitbucket step exactly (same commands, no filters or optimizations), so any
+divergence indicts the platform, not the workflow.
+
+**Push-sync (plan B)** — the designated fallback if Actions and pull-mirrors
+don't mix: Gitea repos become normal repos that a Bitbucket pipeline step
+pushes into. Bitbucket stays the source of truth either way.
