@@ -440,6 +440,7 @@ pipelines:
             allowed-values:
               - sonarqube.yml
               - bitbucket-runner.yml
+              - gitea-runner.yml
               - openvpn.yml
               - atlantis.yml
               - deploy.yml
