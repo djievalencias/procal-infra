@@ -4,7 +4,7 @@ alloy_apt_repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafa
 
 alloy_loki_url: "http://{{ observability_host }}:{{ observability_ports.loki }}/loki/api/v1/push"
 alloy_mimir_url: "http://{{ observability_host }}:{{ observability_ports.mimir }}/api/v1/push"
-alloy_tempo_otlp_http_url: "http://{{ observability_host }}:{{ observability_ports.tempo_otlp }}/v1/traces"
+alloy_tempo_otlp_http_url: "http://{{ observability_host }}:{{ observability_ports.tempo_otlp }}"
 
 alloy_project: "{{ (ec2_tags | default({})).Project | default('procal') }}"
 alloy_env: "{{ (ec2_tags | default({})).Environment | default('') }}"
