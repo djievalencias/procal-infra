@@ -6,7 +6,13 @@ runner:
   file: /data/.runner
   capacity: {{ gitea_runner_capacity }}
   timeout: 30m
+  envs:
+    GIT_SSL_CAINFO: /gitea-ca.pem
+    NODE_EXTRA_CA_CERTS: /gitea-ca.pem
 
 container:
+  options: >-
+    -v {{ gitea_runner_conf_dir }}/gitea.crt:/gitea-ca.pem:ro
   valid_volumes:
     - /var/run/docker.sock
+    - "{{ gitea_runner_conf_dir }}/gitea.crt"
