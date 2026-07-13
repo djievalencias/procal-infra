@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+log:
+  level: info
+
+runner:
+  file: /data/.runner
+  capacity: {{ gitea_runner_capacity }}
+  timeout: 30m
+
+container:
+  valid_volumes:
+    - /var/run/docker.sock

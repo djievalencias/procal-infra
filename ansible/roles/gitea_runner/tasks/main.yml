@@ -1,0 +1,109 @@
+---
+- name: Ensure apt keyrings directory exists
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Add Docker signing key
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+
+- name: Add Docker apt repo
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [signed-by=/etc/apt/keyrings/docker.asc]
+      https://download.docker.com/linux/ubuntu
+      {{ ansible_distribution_release }} stable
+    filename: docker
+    state: present
+
+- name: Install Docker Engine
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+    state: present
+    update_cache: true
+
+- name: Enable and start Docker
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Create act_runner config + data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  loop:
+    - "{{ gitea_runner_conf_dir }}"
+    - "{{ gitea_runner_data_dir }}"
+
+- name: Fetch the Gitea TLS certificate
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail;
+      openssl s_client -connect {{ gitea_runner_gitea_host }}:443
+      -servername {{ gitea_runner_gitea_host }} </dev/null 2>/dev/null
+      | openssl x509 -out {{ gitea_runner_conf_dir }}/gitea.crt
+    creates: "{{ gitea_runner_conf_dir }}/gitea.crt"
+    executable: /bin/bash
+
+- name: Fetch the registration secret (absent = manual mode)
+  ansible.builtin.set_fact:
+    gitea_runner_reg: >-
+      {{ lookup('amazon.aws.aws_secret', gitea_runner_registration_secret,
+                region='ap-southeast-3', on_missing='skip', on_denied='skip')
+         | default('{}', true) | from_json }}
+  run_once: true
+
+- name: Render the registration env file
+  ansible.builtin.copy:
+    dest: "{{ gitea_runner_conf_dir }}/act-runner.env"
+    owner: root
+    group: root
+    mode: "0600"
+    content: |
+      GITEA_RUNNER_REGISTRATION_TOKEN={{ gitea_runner_reg.act_runner_reg_token }}
+  when: gitea_runner_reg.act_runner_reg_token is defined
+  notify: Restart act_runner
+
+- name: Render act_runner config.yaml
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: "{{ gitea_runner_conf_dir }}/config.yaml"
+    owner: root
+    group: root
+    mode: "0640"
+  notify: Restart act_runner
+
+- name: Install the act-runner systemd unit
+  ansible.builtin.template:
+    src: act-runner.service.j2
+    dest: /etc/systemd/system/act-runner.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart act_runner
+
+- name: Check for registration material
+  ansible.builtin.stat:
+    path: "{{ gitea_runner_conf_dir }}/act-runner.env"
+  register: gitea_runner_env_file
+
+- name: Enable and start act-runner
+  ansible.builtin.systemd:
+    name: act-runner
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: gitea_runner_env_file.stat.exists

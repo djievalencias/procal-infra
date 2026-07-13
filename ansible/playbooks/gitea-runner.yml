@@ -1,0 +1,6 @@
+---
+- name: Provision the Gitea Actions runner
+  hosts: svc_gitea_runner
+  become: true
+  roles:
+    - gitea_runner

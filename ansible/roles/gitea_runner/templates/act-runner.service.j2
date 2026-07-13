@@ -1,0 +1,28 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Gitea Actions runner (act_runner, labels {{ gitea_runner_labels }})
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+EnvironmentFile={{ gitea_runner_conf_dir }}/act-runner.env
+ExecStartPre=-/usr/bin/docker rm -f act_runner
+ExecStart=/usr/bin/docker run --rm --name act_runner \
+  -e GITEA_INSTANCE_URL={{ gitea_runner_instance_url }} \
+  -e GITEA_RUNNER_REGISTRATION_TOKEN=${GITEA_RUNNER_REGISTRATION_TOKEN} \
+  -e GITEA_RUNNER_NAME={{ gitea_runner_name }} \
+  -e GITEA_RUNNER_LABELS={{ gitea_runner_labels }} \
+  -e CONFIG_FILE=/config.yaml \
+  -e SSL_CERT_FILE=/gitea.crt \
+  -v {{ gitea_runner_conf_dir }}/config.yaml:/config.yaml:ro \
+  -v {{ gitea_runner_conf_dir }}/gitea.crt:/gitea.crt:ro \
+  -v {{ gitea_runner_data_dir }}:/data \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  {{ gitea_runner_image }}
+ExecStop=/usr/bin/docker stop act_runner
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target
