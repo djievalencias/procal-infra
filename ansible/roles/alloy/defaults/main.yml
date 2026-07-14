@@ -31,3 +31,6 @@ alloy_journal_units:
   - tempo.service
   - sonarqube.service
   - atlantis.service
+  - bitbucket-runner.service
+  - openvpn.service
+  - openvpn-server@.service
