@@ -26,8 +26,14 @@ at; the one the app's systemd unit runs.
 `/group5-procal/<env>/<app>/current-sha` (holds a version id): the single
 source of truth for which artifact *should* be live in an environment. Hosts
 converge toward it; **they never write it**. Writers: app CI (staging pointer,
-on staging tag) and the `prod-deploy` pipeline (prod pointer, via explicit
-input). Nothing else.
+on every merge to main — continuous staging deployment) and the `prod-deploy`
+pipeline (prod pointer, via explicit input). Nothing else.
+
+**Auto-version** — app CI mints the version id itself on each main merge:
+patch bump of the highest `vX.Y.Z` tag (`[minor]`/`[major]` commit-message
+markers bump those instead), claimed atomically by pushing the git tag
+*before* publishing the artifact. Tags are records minted by CI, never
+triggers — the app repos have no tag lanes.
 
 **Promotion** — the deliberate, **per-app** act of pointing an environment's
 current-sha pointer at a new version id (one promotion = one app = one id).

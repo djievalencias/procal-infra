@@ -76,6 +76,16 @@ when it publishes an artifact, and the **`prod-deploy` pipeline** sets the
 *prod* pointer from its `DEPLOY_SHA` input. Promotion = flipping the prod
 pointer; artifacts are env-agnostic and never copied per environment.
 
+**Continuous staging deployment (since 2026-07-14):** the app repos no longer
+use release tags as triggers. Every merge to an app repo's main mints the next
+semver itself (patch bump by default; `[minor]`/`[major]` in the merge commit
+message bump those), pushes the `vX.Y.Z` git tag as an atomic version claim,
+publishes `<app>/X.Y.Z.tar.gz`, writes the staging pointer, and converges
+staging — no human tagging. Tags are the version catalogue for promotion.
+Prod is unchanged for maps/dora (this repo's `prod-deploy`, `DEPLOY_SHA` = any
+version staging has proven); boots promotes via its own `prod-deploy` custom
+pipeline (`VERSION` input) since its Lambda deploy lives in the app repo.
+
 The same `group5-procal-artifacts` bucket also serves as the `aws_ssm`
 connection's file-transfer bucket (`ansible_aws_ssm_bucket_name` in
 `ansible/inventory/group_vars/all.yml`).
