@@ -51,17 +51,6 @@ module "ci_oidc" {
   bitbucket_oidc_issuer    = var.bitbucket_oidc_issuer
   bitbucket_oidc_audience  = var.bitbucket_oidc_audience
   app_repos                = var.app_repos
-
-  # The in-VPC Gitea Actions runner (shared/'s iam_gitea_runner role). NOTE:
-  # this trust is currently INERT — LearnerRoleBoundary-Ch1 allows no sts:*, so
-  # the boundaried runner role can never exercise it; its deploy lanes carry
-  # the permissions directly instead (shared/iam.tf gitea_runner_deploy).
-  # Kept because (a) removing it needs iam:UpdateAssumeRolePolicy (denied to
-  # every identity we hold; these roles were REPLACED to add it), and (b) it
-  # becomes live automatically if the mentor ever loosens the boundary. The
-  # role is created by shared/; IAM validates AWS principals at policy-write
-  # time, so on a from-scratch account apply shared before bootstrap here.
-  runner_trust_role_arns = ["arn:aws:iam::092201262369:role/group5-procal-gitea-runner-role"]
 }
 
 output "ci_artifacts_bucket" {

@@ -72,20 +72,6 @@ data "aws_iam_policy_document" "app_trust" {
       values   = [each.value == "" ? "*" : "${each.value}:*"]
     }
   }
-
-  # Gitea Actions can't mint OIDC id-tokens, so its deploy lanes reach these
-  # roles by plain AssumeRole from the runner box's instance role instead.
-  dynamic "statement" {
-    for_each = length(var.runner_trust_role_arns) > 0 ? [1] : []
-    content {
-      effect  = "Allow"
-      actions = ["sts:AssumeRole"]
-      principals {
-        type        = "AWS"
-        identifiers = var.runner_trust_role_arns
-      }
-    }
-  }
 }
 
 data "aws_iam_policy_document" "app_deploy" {

@@ -61,9 +61,5 @@ module "gitea_runner_ec2" {
   security_group_ids          = [module.network.sg_gitea_runner_id]
   instance_profile_name       = module.iam_gitea_runner.instance_profile_name
   associate_public_ip_address = false
-  # 2, not the default 1: act_runner jobs are docker containers one network hop
-  # from IMDS; Gitea deploy lanes authenticate instance-profile -> AssumeRole
-  # (no OIDC in Gitea Actions), so job containers must reach instance creds.
-  metadata_hop_limit = 2
-  tags               = { Service = "gitea-runner" }
+  tags                        = { Service = "gitea-runner" }
 }

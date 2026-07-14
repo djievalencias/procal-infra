@@ -29,9 +29,8 @@ resource "aws_instance" "this" {
   associate_public_ip_address = var.associate_public_ip_address
 
   metadata_options {
-    http_tokens                 = "required"
-    http_endpoint               = "enabled"
-    http_put_response_hop_limit = var.metadata_hop_limit
+    http_tokens   = "required"
+    http_endpoint = "enabled"
   }
 
   root_block_device {

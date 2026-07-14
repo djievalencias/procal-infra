@@ -58,8 +58,3 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
-variable "metadata_hop_limit" {
-  description = "IMDSv2 PUT response hop limit. 1 (default) confines instance credentials to the host itself; set 2 only where containerized workloads legitimately need the instance role (e.g. the Gitea Actions runner's job containers)."
-  type        = number
-  default     = 1
-}
