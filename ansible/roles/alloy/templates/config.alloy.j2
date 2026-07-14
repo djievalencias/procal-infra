@@ -6,7 +6,10 @@ logging {
 // # Metrics / Mimir
 // ## System metrics (every box)
 prometheus.exporter.unix "node" {
-  set_collectors = ["cpu", "diskstats", "filesystem", "meminfo", "netdev", "stat", "time"]
+  set_collectors = ["cpu", "diskstats", "filesystem", "meminfo", "netdev", "stat", "systemd", "time"]
+  systemd {
+    unit_include = `({{ alloy_journal_units | map('regex_replace', '\.service$', '') | join('|') }})\.service`
+  }
 }
 
 discovery.relabel "node" {
@@ -57,7 +60,7 @@ prometheus.relabel "app_safety" {
   rule {
     source_labels = ["__name__"]
     action        = "keep"
-    regex         = "up|node_boot_time_seconds|node_time_seconds|node_cpu_seconds_total|node_memory_(MemTotal|MemAvailable)_bytes|node_disk_(read|written)_bytes_total|node_filesystem_(avail|size)_bytes|node_network_(receive|transmit)_bytes_total|http_requests_total|http_request_duration_seconds_(count|sum|bucket)"
+    regex         = "up|node_boot_time_seconds|node_time_seconds|node_cpu_seconds_total|node_memory_(MemTotal|MemAvailable)_bytes|node_disk_(read|written)_bytes_total|node_filesystem_(avail|size)_bytes|node_network_(receive|transmit)_bytes_total|node_systemd_unit_state|http_requests_total|http_request_duration_seconds_(count|sum|bucket)"
   }
 }
 
