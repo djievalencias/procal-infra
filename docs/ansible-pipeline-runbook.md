@@ -96,7 +96,9 @@ connection's file-transfer bucket (`ansible_aws_ssm_bucket_name` in
 ## Dynamic inventory convention
 
 Inventory is `amazon.aws.aws_ec2` (`ansible/inventory/aws_ec2.yml`): it discovers
-running instances tagged `project=procal` and builds keyed groups from tags —
+running instances tagged `Project=procal` **and named `group5-procal-*`** (other
+groups tag `Project=procal` too — the name prefix keeps their boxes out of our
+sweeps) and builds keyed groups from tags —
 `env_<env>` (e.g. `env_staging`, `env_prod`) and `svc_<service>` (e.g.
 `svc_maps`, `svc_dora`). The host's `instance_id` becomes
 `ansible_aws_ssm_instance_id` for the SSM connection.

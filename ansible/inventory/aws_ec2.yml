@@ -3,6 +3,12 @@ plugin: amazon.aws.aws_ec2
 regions: [ap-southeast-3]
 filters:
   tag:Project: procal
+  # Other groups tag Project=procal too (shared challenge app) — on 2026-07-15
+  # a sweep reached Group 1's atlantis box over SSM (harmless: apt failed on
+  # their non-Ubuntu box). Our enforced naming convention is the discriminator
+  # every box carries; tag:Group would silently drop the prod ASG instances
+  # (their propagated tags never included Group).
+  tag:Name: group5-procal-*
   instance-state-name: [running]
 keyed_groups:
   - key: ec2_tags.Service
