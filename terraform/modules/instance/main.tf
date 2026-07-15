@@ -27,6 +27,7 @@ resource "aws_instance" "this" {
   key_name                    = var.key_name
   user_data                   = var.user_data
   associate_public_ip_address = var.associate_public_ip_address
+  source_dest_check           = var.source_dest_check
 
   metadata_options {
     http_tokens   = "required"

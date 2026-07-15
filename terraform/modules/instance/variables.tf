@@ -53,6 +53,12 @@ variable "associate_public_ip_address" {
   type = bool
 }
 
+variable "source_dest_check" {
+  description = "Disable only for instances that route traffic for other addresses (the OpenVPN box forwarding the client CIDR)."
+  type        = bool
+  default     = true
+}
+
 variable "tags" {
   description = "Extra tags merged onto the instance. App callers set the lowercase inventory/SSM-targeting keys (project/service/env); other callers leave it empty (no-op)."
   type        = map(string)

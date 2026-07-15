@@ -22,3 +22,8 @@ output "availability_zone" {
   value       = aws_instance.this.availability_zone
   description = "Availability zone of the instance."
 }
+
+output "primary_network_interface_id" {
+  value       = aws_instance.this.primary_network_interface_id
+  description = "Primary ENI id — for routes that forward via the instance (OpenVPN client return routes)."
+}
