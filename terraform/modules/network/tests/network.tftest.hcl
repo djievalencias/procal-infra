@@ -117,4 +117,8 @@ run "staging_is_vpn_locked" {
     condition     = aws_vpc_security_group_ingress_rule.staging_dora_from_vpn.cidr_ipv4 == var.staging_vpn_cidr
     error_message = "Staging dora :8000-from-VPN must use the VPN CIDR variable."
   }
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.grafana_mcp_from_vpn.cidr_ipv4 == var.staging_vpn_cidr
+    error_message = "MCP server 8088 must be VPN-locked, never wider."
+  }
 }

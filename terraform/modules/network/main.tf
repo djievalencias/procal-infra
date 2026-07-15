@@ -462,6 +462,15 @@ resource "aws_vpc_security_group_egress_rule" "grafana" {
   description       = "All egress (package installs, plugin downloads via NAT)."
 }
 
+resource "aws_vpc_security_group_ingress_rule" "grafana_mcp_from_vpn" {
+  security_group_id = aws_security_group.grafana.id
+  ip_protocol       = "tcp"
+  from_port         = 8088
+  to_port           = 8088
+  cidr_ipv4         = var.staging_vpn_cidr
+  description       = "MCP server from VPN clients"
+}
+
 resource "aws_security_group" "bitbucket_runner" {
   name        = "${local.name}-bitbucket-runner-sg"
   description = "Bitbucket Runner server. No inbound (SSM-managed); the runner polls Bitbucket outbound and uploads scans to SonarQube."
