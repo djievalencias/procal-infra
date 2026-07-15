@@ -18,8 +18,9 @@ Packer source → use `apt-get`). The pre-rewrite IaC is preserved on branch
 
 > The original v2 pivot read "No Ansible, no Packer, no baked AMIs — instances
 > boot a stock AMI + cloud-init `user_data`." That has been **superseded** for
-> the app layer (see the next subsection); the OpenVPN box is still a plain
-> Terraform + `user_data` instance.
+> the app layer (see the next subsection); the OpenVPN box is a
+> `modules/instance` EC2 (adopted 2026-07-15 — AMI-pinned, IMDSv2) provisioned
+> by the ansible `openvpn` role via `shared-deploy`, not by user_data.
 
 ### App deploy model (maps / dora)
 
@@ -65,7 +66,7 @@ terraform/
   modules/
     network/         # self-owned VPC + IGW + single NAT + subnets/RTs + SGs + OpenVPN SG
     instance-iam/    # per-service EC2 role + instance profile (boundary + customer policies)
-    instance/        # single EC2 instance (staging)
+    instance/        # single EC2 instance (staging, shared boxes, openvpn)
     service-asg/     # launch template + ASG + target groups (prod)
     data/            # RDS (manage_master_user_password=true)
     sns-sqs/         # SNS topic + SQS + DLQ

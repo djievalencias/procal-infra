@@ -109,7 +109,7 @@ provisions, `user_data`/`procal-boot.service` self-deploys).
 | File | Creates |
 |------|---------|
 | `modules/instance-iam/` | per-service EC2 **IAM role** + **instance profile** (with the `LearnerRoleBoundary-Ch1` boundary) that attaches customer-managed policy ARNs |
-| `modules/instance/` | a single **`aws_instance`** (Ubuntu 22.04, IMDSv2-required, encrypted gp3 root) — used by **staging** |
+| `modules/instance/` | a single **`aws_instance`** (Ubuntu 22.04, IMDSv2-required, AMI-pinned via `ignore_changes`, encrypted gp3 root, optional `source_dest_check=false` for routing boxes) — used by **staging**, the shared boxes, and the **OpenVPN** box |
 | `modules/service-asg/` | **launch template** (Ubuntu 22.04 + optional `user_data`) + **ASG** (registered to its target group) + **target group** + scaling policy — used by **prod** |
 | `envs/staging/compute.tf` | 2 × `module.instance` (maps `t3.small`, dora `t3.micro`) in the staging private subnet, no public IP |
 | `envs/prod/compute.tf` | maps + dora **ASGs** via `module.service-asg` (`t3.micro`, app_port 5173 / 8000) |
