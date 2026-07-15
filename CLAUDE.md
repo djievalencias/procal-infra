@@ -75,6 +75,10 @@ terraform/
   shared/            # calls module.network; zones/ACM data sources; ssm + per-svc IAM; vpn.tf (OpenVPN EC2); OUTPUTS = the contract
   envs/staging/      # compute/data/events/secrets/iam(.tf); reads shared via terraform_remote_state
   envs/prod/         # compute/data/events/secrets/iam/edge(.tf)
+ansible/             # app-layer roles + playbooks, consumed two ways (see App deploy model above)
+packer/              # app.pkr.hcl — bakes the prod golden group5-procal-app AMI via bake.yml
+docs/                # ansible-pipeline-runbook.md (operations) + adr/ (decisions) + design notes
+.claude/             # shared project skills + hooks (e.g. docs-sync)
 ```
 
 ## The contract
@@ -173,3 +177,7 @@ Gotchas when adding tests:
 - Prefer `terraform -chdir=<dir> <cmd>` over `cd`.
 - Keep modules generic + map-driven (`for_each`); per-env decisions live in `shared/`
   and the env roots, passed in as variables.
+- Before pushing changes that touch `terraform/`, `ansible/`, `packer/`, or
+  `bitbucket-pipelines.yml`, run the repo's **docs-sync** skill
+  (`.claude/skills/docs-sync`) to verify the mapped doc sections — a committed
+  hook (`.claude/hooks/docs-sync-nudge.sh`) also nudges on such commits.

@@ -56,9 +56,15 @@ artifact pull.
 
 ## CI lane terms
 
+> **Status: the Gitea test-lane program is PARKED (2026-07).** The mirror-sync
+> trigger step was removed from the app pipelines — mirrors now sync only on
+> their periodic schedule, no pipeline step pokes them — deploy lanes were
+> never migrated, and the team has since decided CI/CD stays on Bitbucket.
+> The terms below remain the vocabulary of that dormant experiment.
+
 **Test lane** — CI steps that produce a **verdict** on code quality (build,
 unit tests, lint, molecule) and nothing else: no artifacts published, no AWS
-mutated. Test lanes are the candidates for Gitea Actions.
+mutated. Test lanes were the candidates for Gitea Actions (program parked).
 
 **Deploy lane** — CI steps that publish artifacts or mutate AWS (OIDC-authed).
 Deploy lanes run on Bitbucket, always — they are never migrated.
@@ -67,9 +73,10 @@ Deploy lanes run on Bitbucket, always — they are never migrated.
 a repo's test lane moves to Gitea, so a red build still blocks merging. Exists
 because Gitea runs report nothing back to Bitbucket PRs.
 
-**Mirror-sync trigger** — the Bitbucket pipeline step that pokes Gitea to pull
-a repo's mirror, making CI-on-mirror event-driven. The mirror's periodic sync
-interval is only a backstop, never the mechanism.
+**Mirror-sync trigger** — the Bitbucket pipeline step that poked Gitea to pull
+a repo's mirror, making CI-on-mirror event-driven; the mirror's periodic sync
+interval was only a backstop. **Removed** — with the program parked, periodic
+sync is the only mechanism.
 
 **Parallel-run** — the trust-building window in which a repo's test lane runs
 on both Bitbucket and Gitea. Exits only on demonstrated trigger reliability
