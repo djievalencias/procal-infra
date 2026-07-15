@@ -16,12 +16,15 @@
     repo: "{{ alloy_apt_repo }}"
     filename: grafana
     state: present
+    update_cache: false
 
 - name: Install Alloy
   ansible.builtin.apt:
     name: alloy
     state: present
     update_cache: true
+    update_cache_retries: 10
+    update_cache_retry_max_delay: 30
 
 - name: Alloy service drop-in directory
   ansible.builtin.file:
