@@ -1,0 +1,154 @@
+# Prometheus-format alert rules — Grafana UI "Import alert rules" (pick datasource=Mimir + folder in the dialog).
+# This is the UI-import twin of the file-provisioning procal-alerts.yaml. Contact points + notification
+# policies are set separately in the UI. ⚠️ ServerDownOpenVPN / ServerDownBitbucketRunner only work if those
+# boxes run the alloy agent (emit up{job="integrations/unix",service=…}); otherwise they fire permanently.
+groups:
+  - name: procal-app
+    rules:
+      - alert: AppTargetDown
+        expr: up{job="procal/server"} == 0
+        for: 2m
+        labels: { severity: critical, category: availability }
+        annotations:
+          summary: "🔴 App down — {{ $labels.instance }}"
+          description: "{{ $labels.service }} ({{ $labels.env }}) returned up=0 — the process crashed while the box is still running."
+
+      - alert: HighErrorRate
+        expr: 100 * sum by (instance, env, service) (rate(http_requests_total{status=~"5.*"}[5m])) / sum by (instance, env, service) (rate(http_requests_total[5m])) > 5
+        for: 5m
+        labels: { severity: critical, category: app }
+        annotations:
+          summary: "🔴 High error rate — {{ $labels.service }}"
+          description: "More than 5% of requests to {{ $labels.service }} ({{ $labels.env }}) are returning 5xx errors."
+
+      - alert: ElevatedErrorRate
+        expr: 100 * sum by (instance, env, service) (rate(http_requests_total{status=~"5.*"}[5m])) / sum by (instance, env, service) (rate(http_requests_total[5m])) > 1
+        for: 15m
+        labels: { severity: warning, category: app }
+        annotations:
+          summary: "🟡 Errors rising — {{ $labels.service }}"
+          description: "More than 1% of requests to {{ $labels.service }} ({{ $labels.env }}) are 5xx — trending up before the 5% critical."
+
+      - alert: HighLatencyP95
+        expr: histogram_quantile(0.95, sum by (le, instance, env, service) (rate(http_request_duration_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels: { severity: warning, category: app }
+        annotations:
+          summary: "🟡 Slow responses — {{ $labels.service }}"
+          description: "p95 latency for {{ $labels.service }} ({{ $labels.env }}) has been above 1s for 10 minutes."
+
+      - alert: NoTraffic
+        expr: sum by (instance, env, service) (rate(http_requests_total[10m])) < 0.001
+        for: 15m
+        labels: { severity: warning, category: app }
+        annotations:
+          summary: "🟡 No traffic — {{ $labels.service }}"
+          description: "{{ $labels.service }} ({{ $labels.env }}) is up but receiving almost no requests — possible routing/upstream issue. Remove this rule if idle periods are normal."
+
+  - name: procal-host
+    rules:
+      - alert: HighCPU
+        expr: 100 * (1 - avg by (instance, env, service) (rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 90
+        for: 15m
+        labels: { severity: warning, category: infra }
+        annotations:
+          summary: "🟡 High CPU — {{ $labels.instance }}"
+          description: "CPU on {{ $labels.service }} ({{ $labels.env }}) has been above 90% for 15 minutes. Check for a runaway process or scale up."
+
+      - alert: HighMemory
+        expr: 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 90
+        for: 10m
+        labels: { severity: warning, category: infra }
+        annotations:
+          summary: "🟡 High memory — {{ $labels.instance }}"
+          description: "Memory on {{ $labels.service }} ({{ $labels.env }}) has been above 90% for 10 minutes — risk of OOM."
+
+      - alert: DiskAlmostFull
+        expr: 100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"}) > 90
+        for: 5m
+        labels: { severity: critical, category: infra }
+        annotations:
+          summary: "🔴 Disk almost full — {{ $labels.instance }}"
+          description: "Filesystem {{ $labels.mountpoint }} on {{ $labels.instance }} is over 90% full — writes will start failing soon. Free space now."
+
+      - alert: DiskWillFillIn24h
+        expr: predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"}[6h], 24*3600) < 0
+        for: 30m
+        labels: { severity: warning, category: infra }
+        annotations:
+          summary: "🟡 Disk filling up — {{ $labels.instance }}"
+          description: "Free space on {{ $labels.mountpoint }} ({{ $labels.instance }}) is trending to run out within 24 hours."
+
+  - name: procal-servers
+    rules:
+      - alert: ServerDownMapsStaging
+        expr: absent_over_time(up{job="integrations/unix", service="maps", env="staging"}[5m])
+        for: 0m
+        labels: { severity: critical, category: availability }
+        annotations:
+          summary: "🔴 Server down — maps (staging)"
+          description: "No host metrics from the maps server (staging) for 5 minutes — the box or its alloy agent has stopped."
+
+      - alert: ServerDownDoraStaging
+        expr: absent_over_time(up{job="integrations/unix", service="dora", env="staging"}[5m])
+        for: 0m
+        labels: { severity: critical, category: availability }
+        annotations:
+          summary: "🔴 Server down — dora (staging)"
+          description: "No host metrics from the dora server (staging) for 5 minutes — the box or its alloy agent has stopped."
+
+      - alert: ServerDownMapsProd
+        expr: absent_over_time(up{job="integrations/unix", service="maps", env="prod"}[5m])
+        for: 0m
+        labels: { severity: critical, category: availability }
+        annotations:
+          summary: "🔴 Server down — maps (prod)"
+          description: "No host metrics from the maps server (prod) for 5 minutes — the box or its alloy agent has stopped."
+
+      - alert: ServerDownDoraProd
+        expr: absent_over_time(up{job="integrations/unix", service="dora", env="prod"}[5m])
+        for: 0m
+        labels: { severity: critical, category: availability }
+        annotations:
+          summary: "🔴 Server down — dora (prod)"
+          description: "No host metrics from the dora server (prod) for 5 minutes — the box or its alloy agent has stopped."
+
+      - alert: ServerDownGrafana
+        expr: absent_over_time(up{job="integrations/unix", service="grafana"}[5m])
+        for: 0m
+        labels: { severity: critical, category: availability }
+        annotations:
+          summary: "🔴 Server down — grafana"
+          description: "No host metrics from the grafana (observability) server for 5 minutes — the box or its alloy agent has stopped."
+
+      - alert: ServerDownSonarqube
+        expr: absent_over_time(up{job="integrations/unix", service="sonarqube"}[5m])
+        for: 0m
+        labels: { severity: critical, category: availability }
+        annotations:
+          summary: "🔴 Server down — sonarqube"
+          description: "No host metrics from the sonarqube server for 5 minutes — the box or its alloy agent has stopped."
+
+      - alert: ServerDownAtlantis
+        expr: absent_over_time(up{job="integrations/unix", service="atlantis"}[5m])
+        for: 0m
+        labels: { severity: critical, category: availability }
+        annotations:
+          summary: "🔴 Server down — atlantis"
+          description: "No host metrics from the atlantis server for 5 minutes — the box or its alloy agent has stopped."
+
+      - alert: ServerDownOpenVPN
+        expr: absent_over_time(up{job="integrations/unix", service="openvpn"}[5m])
+        for: 0m
+        labels: { severity: critical, category: availability }
+        annotations:
+          summary: "🔴 Server down — openVPN"
+          description: "No host metrics from the OpenVPN server for 5 minutes — the box or its alloy agent has stopped. (Only valid if the OpenVPN box runs alloy.)"
+
+      - alert: ServerDownBitbucketRunner
+        expr: absent_over_time(up{job="integrations/unix", service="bitbucket-runner"}[5m])
+        for: 0m
+        labels: { severity: critical, category: availability }
+        annotations:
+          summary: "🔴 Server down — Bitbucket Runner"
+          description: "No host metrics from the Bitbucket Runner server for 5 minutes — the box or its alloy agent has stopped. (Only valid if the runner box runs alloy.)"
