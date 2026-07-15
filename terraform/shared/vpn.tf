@@ -32,6 +32,16 @@ resource "aws_instance" "openvpn" {
     volume_type = "gp3"
     encrypted   = true
   }
+
+  # Same guard as modules/instance: data.aws_ami.ubuntu is most_recent, so a
+  # new Canonical AMI release would otherwise force-replace this box on the
+  # next unrelated apply (happened 2026-07-15: box replaced -> bare Ubuntu,
+  # fresh CA, every client profile dead). Replacing the box is a DELIBERATE
+  # act: taint it, apply, run the openvpn playbook, re-issue all profiles.
+  lifecycle {
+    ignore_changes = [ami]
+  }
+
   tags = { Name = "${var.name_prefix}-openvpn", Service = "openvpn" }
 }
 

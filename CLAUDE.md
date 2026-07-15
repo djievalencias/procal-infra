@@ -112,9 +112,13 @@ locking, no DynamoDB).
   `shared-deploy` pipeline** (idempotent: `creates:`-guarded, so re-runs never
   rotate PKI) — run `shared-deploy` after any apply that (re)creates the box, or
   it comes back as bare Ubuntu. Client `.ovpn` profiles land in `/root/` on the
-  box (fetch over SSM; a fresh box = fresh CA = re-issue profiles). The client-CIDR→ENI routes
-  on the private route tables are still **deferred** (no `aws_route` to the ENI in
-  Terraform yet — add them manually or via a follow-up apply).
+  box (fetch over SSM; a fresh box = fresh CA = re-issue profiles). The client-CIDR→ENI
+  routes on the private route tables are **Terraform-managed**
+  (`aws_route.vpn_clients_{staging,prod}` in `shared/vpn.tf`), so they follow the
+  box's ENI across replacements. The instance **pins its AMI**
+  (`ignore_changes = [ami]`): a new Canonical release must never replace this box
+  as a side effect — replacement is a deliberate taint + apply + reprovision +
+  re-issue-profiles operation.
 - Route 53: the public `devopsinstitute.id` zone is **referenced (data source),
   never created.** Two zones are **ours, managed by `shared/main.tf`**:
   `procal.devopsinstitute.id` (recreated after an out-of-band deletion 2026-07)
