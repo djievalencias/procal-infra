@@ -12,7 +12,7 @@ tools — you never query Loki/Mimir directly.
 Grafana alerting ──(contact point: Discord)──────────► Discord channel   (primary alert, zero AI)
         └─(contact point: webhook)──► alert-agent :9099   ← YOU BUILD THIS (grafana box, localhost)
                                           │  tool-calling loop via
-                                          │  https://llm-admin.devopsinstitute.id  (OpenAI-compatible)
+                                          │  https://llm.devopsinstitute.id  (OpenAI-compatible)
                                           ▼
                                      MCP server :8088     ← Person A builds this
                                           │
@@ -42,16 +42,16 @@ The LLM proxy is OpenAI-compatible. Verify with the key in hand:
 
 ```bash
 # what models exist?
-curl -s https://llm-admin.devopsinstitute.id/v1/models \
+curl -s https://llm.devopsinstitute.id/v1/models \
   -H "Authorization: Bearer $LLM_PROXY_API_KEY" | jq '.data[].id'
 
 # does chat completion work?
-curl -s https://llm-admin.devopsinstitute.id/v1/chat/completions \
+curl -s https://llm.devopsinstitute.id/v1/chat/completions \
   -H "Authorization: Bearer $LLM_PROXY_API_KEY" -H "Content-Type: application/json" \
   -d '{"model":"<pick-one>","messages":[{"role":"user","content":"say ok"}]}' | jq .
 
 # does TOOL CALLING work? (critical — the whole design depends on it)
-curl -s https://llm-admin.devopsinstitute.id/v1/chat/completions \
+curl -s https://llm.devopsinstitute.id/v1/chat/completions \
   -H "Authorization: Bearer $LLM_PROXY_API_KEY" -H "Content-Type: application/json" \
   -d '{"model":"<pick-one>","messages":[{"role":"user","content":"what time is it in Jakarta?"}],
        "tools":[{"type":"function","function":{"name":"get_time","description":"Get current time in a city","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}}}]}' | jq '.choices[0].message'
