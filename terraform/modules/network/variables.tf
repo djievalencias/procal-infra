@@ -5,7 +5,7 @@ variable "vpc_cidr" {
 }
 
 variable "staging_vpn_cidr" {
-  description = "OpenVPN client CIDR allowed to reach staging (and SSH on both envs)."
+  description = "OpenVPN client CIDR allowed to reach staging (admin is SSM-only; no SSH ingress)."
   type        = string
   default     = "10.8.0.0/24"
 

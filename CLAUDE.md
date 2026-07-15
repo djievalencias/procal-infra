@@ -28,7 +28,7 @@ The Ansible roles (`base`/`nginx`/`alloy`/`maps`/`dora`/`deploy`, under
 
 - **Staging** runs a **stock** Ubuntu AMI; the full `playbooks/site.yml` is
   **pushed live via `community.aws.aws_ssm`** (no VPC reachability needed — the
-  push runs on the default Bitbucket cloud runner) — it provisions *and* deploys.
+  push runs on the in-VPC self-hosted Docker runner) — it provisions *and* deploys.
   Staging nginx terminates TLS with a **self-signed cert** (Let's Encrypt can't
   validate the private Route 53 zone; the iOS app trusts it / adds an ATS
   exception). Prod has an ALB, so no nginx.
@@ -99,7 +99,8 @@ locking, no DynamoDB).
 - Private subnets reach the internet via the NAT. Internet-facing SGs: the public
   ALB SG (80/443) and the **Atlantis EC2 SG** (443, locked to Bitbucket webhook
   CIDRs — Atlantis is a public box that terminates its own TLS, no ALB). Staging
-  and all SSH are locked to `staging_vpn_cidr`.
+  app access is locked to `staging_vpn_cidr`; there is **no SSH ingress
+  anywhere** — admin is SSM-only.
 - **OpenVPN** (`shared/vpn.tf`): a dedicated EC2 (Ubuntu Jammy, `source_dest_check=off`,
   EIP, **SSM-only** admin) is how you reach private subnets. `staging_vpn_cidr`
   (`10.8.0.0/24`) is the **OpenVPN client CIDR**, not a single host. The OpenVPN

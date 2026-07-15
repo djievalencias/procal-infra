@@ -27,22 +27,25 @@ connection-agnostic and consumed **two ways**:
 
 | Pipeline | Runner | Image |
 | --- | --- | --- |
-| `staging-deploy` | **default Bitbucket cloud runner** | `python:3.12-slim` |
-| `prod-bake` | default Bitbucket cloud runner | `alpine:3.20` |
-| `prod-deploy` | **default Bitbucket cloud runner** | `python:3.12-slim` |
+| `staging-deploy` | **in-VPC self-hosted Docker runner (`procalvpc`)** | `python:3.12-slim` |
+| `prod-bake` | in-VPC self-hosted Docker runner (`procalvpc`) | `python:3.12-slim` |
+| `prod-deploy` | **in-VPC self-hosted Docker runner (`procalvpc`)** | `python:3.12-slim` |
 
-The Ansible push pipelines (`staging-deploy`, `prod-deploy`) run on the
-**default cloud runner, NOT the in-VPC `procalvpc` self-hosted runner.** The
+All lanes run on the **in-VPC `procalvpc` self-hosted Docker runner**
+(`runs-on: [self.hosted, linux, procalvpc]`) — migrated off Bitbucket cloud
+minutes. Note the Ansible pushes don't *need* VPC reachability: the
 `community.aws.aws_ssm` connection reaches instances through the **SSM API plus
 the instance's own outbound SSM agent** — there is no inbound network path into
-the VPC, so the runner needs no VPC reachability. (`procalvpc` exists only for
-SonarQube's private `$SONAR_HOST_URL`; nothing here needs it.) The cloud runner
-ships no AWS CLI or session-manager-plugin, so each step installs
-`ansible-core`, `boto3`, `awscli`, and the SSM plugin before running.
+the VPC — so the runner being in-VPC is a cost decision, not a reachability
+requirement. The `python:3.12-slim` step image ships no AWS CLI or
+session-manager-plugin, so each step installs `ansible-core`, `boto3`,
+`awscli`, and the SSM plugin before running.
 
 ## Auth
 
-All four pipelines authenticate via **Bitbucket OIDC → `learner-atlantis-role`**
+All the Ansible/Packer lanes (`staging-deploy`, `deploy-playbook`,
+`shared-deploy`, `prod-bake`, `prod-deploy`) authenticate via **Bitbucket OIDC
+→ `learner-atlantis-role`**
 (`arn:aws:iam::092201262369:role/learner-atlantis-role`, region
 `ap-southeast-3`). This is the mentor-owned role with Route 53 access and no
 permissions boundary — do not edit it.
@@ -118,9 +121,11 @@ ACM cert, and the `nginx` role is skipped on prod (`when: env == "staging"`).
 
 ## Running each pipeline
 
-All three are **custom** pipelines (Bitbucket UI → Pipelines → Run pipeline →
-pick the branch). `staging-deploy` and `prod-bake` run automatically when
-triggered; `prod-deploy` has an extra **manual** gate inside it.
+These are all **custom** pipelines (Bitbucket UI → Pipelines → Run pipeline →
+pick the branch). All of them run straight through once triggered —
+`prod-deploy` has **no manual step inside it**: launching the custom pipeline
+and typing `APP`/`DEPLOY_SHA` *is* the deliberate, audited human gate
+(Bitbucket forbids a manual first step anyway).
 
 ### 1. `staging-deploy` — provision + deploy staging (Ansible push)
 
@@ -194,7 +199,8 @@ Each host pulls the artifact, runs hooks, flips the symlink, restarts the
 service. Hosts already on `<DEPLOY_SHA>` and healthy no-op (idempotent).
 
 **Operator steps:** run the `prod-deploy` custom pipeline, fill in `APP` +
-`DEPLOY_SHA`, approve the manual step. That keystroke is the audited promotion.
+`DEPLOY_SHA`, and launch it. That launch is the audited promotion — there is no
+further manual step inside the pipeline.
 
 ## Typical scenarios
 
@@ -209,7 +215,7 @@ service. Hosts already on `<DEPLOY_SHA>` and healthy no-op (idempotent).
 
 - Playbooks: `ansible/playbooks/site.yml` (staging full), `bake.yml` (Packer
   provision), `deploy.yml` (deploy-only push).
-- Connection + transfer bucket: `ansible/group_vars/all.yml`.
+- Connection + transfer bucket: `ansible/inventory/group_vars/all.yml`.
 - Inventory: `ansible/inventory/aws_ec2.yml` (groups `env_*`, `svc_*`).
 - Deploy mechanics: `ansible/roles/deploy/` (`pull-and-restart.sh`,
   `procal-boot.service.j2`).

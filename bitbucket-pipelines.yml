@@ -1,14 +1,18 @@
 # procal-infra pipelines.
 #
 # pull-requests: read-only gates + plan (fmt + tflint + validate + terraform
-#   test, then terraform plan for shared/staging/prod via OIDC). Never mutates.
+#   test, molecule ansible-role tests, trivy secret/misconfig scan, then
+#   terraform plan for shared/staging/prod via OIDC, plus an infracost cost
+#   breakdown + threshold gate). Never mutates.
 # branches.main: plan all three configs (one auto, read-only step) up front, then
 #   apply each behind a MANUAL gate, in shared -> staging -> prod order.
 # custom: manually-run plan-<env> / apply-<env> for shared|staging|prod, an
 #   apply-targeted lane (CONFIG + TARGETS vars -> saved-plan artifact -> manual
 #   apply of exactly that plan), a deploy-playbook lane (PLAYBOOK + LIMIT vars ->
 #   run ONE ansible playbook, vs shared-deploy's full sweep), the shared-deploy/
-#   staging-deploy/bake/prod-deploy ansible+packer lanes, plus infra-oidc-smoke.
+#   staging-deploy/prod-bake/prod-deploy ansible+packer lanes, an
+#   integration-tests lane (real apply/destroy of the s3/sns-sqs/instance-iam
+#   module integration suites), plus infra-oidc-smoke.
 #   OIDC -> learner-atlantis-role (no boundary).
 #
 # bootstrap is intentionally NOT here (local, run-once, LOCAL state).
