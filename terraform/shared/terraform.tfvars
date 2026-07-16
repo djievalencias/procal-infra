@@ -30,3 +30,7 @@ atlantis_bitbucket_ip_cidrs = [
   "185.166.140.0/22"
 ]
 
+secrets = {
+  "ai-sm" = { description = "alert-agent credentials: LLM proxy API key + Discord webhook URL." }
+}
+
