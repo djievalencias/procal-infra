@@ -94,8 +94,9 @@ module "iam_grafana" {
   name_prefix = var.name_prefix
   service     = "grafana"
   policy_arns = {
-    ssm = aws_iam_policy.ssm_access.arn
-    s3  = aws_iam_policy.grafana_s3.arn
+    ssm        = aws_iam_policy.ssm_access.arn
+    s3         = aws_iam_policy.grafana_s3.arn
+    ai_secrets = module.secrets.read_policy_arns["ai-sm"]
   }
 }
 
