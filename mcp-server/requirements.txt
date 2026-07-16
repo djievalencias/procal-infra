@@ -1,0 +1,5 @@
+# Pinned to what the hand-built /opt/mcp-server venv runs (serverInfo reported
+# mcp 1.28.1). Verify against the box before the ansible role adopts this pin:
+#   /opt/mcp-server/venv/bin/pip freeze | grep -i -E "^(mcp|httpx)="
+mcp[cli]==1.28.1
+httpx

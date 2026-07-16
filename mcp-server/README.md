@@ -1,0 +1,62 @@
+# procal-observability MCP server
+
+An MCP (Model Context Protocol) server exposing procal's observability stack
+as read-only tools for AI clients. Runs on the **grafana box** so every
+backend is one localhost hop away. Consumers: engineers' Claude Code sessions
+(over the VPN) and, later, the alert-agent's tool-calling loop
+(`docs/alert-agent-runbook.md`).
+
+## Current state (hand-built, 2026-07-15)
+
+Deployed manually on the grafana box — the ansible role (`roles/mcp_server`)
+is the next step and must reproduce exactly this:
+
+- venv at `/opt/mcp-server/venv`, Python 3.10, deps per `requirements.txt`
+- code at `/opt/mcp-server/server.py` (this directory is the source of truth)
+- systemd unit `mcp-server.service`: runs as the system user `mcp`,
+  `WorkingDirectory=/opt/mcp-server` (pydantic-settings stats `.env` in cwd —
+  a cwd the user can't read crashes startup), `Restart=always`,
+  `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`
+- listens on `0.0.0.0:8088`, path `/mcp`, streamable-http transport
+- network: SG rule "8088 from `staging_vpn_cidr`" (Terraform,
+  `modules/network` → `grafana_mcp_from_vpn`)
+
+## Tools
+
+| Tool | Status | Backend |
+|---|---|---|
+| `query_loki` | live | `localhost:3100` |
+| `query_mimir` | planned | `localhost:9009/prometheus` |
+| `query_tempo` | planned | `localhost:3200` |
+| `list_active_alerts` | planned | Grafana API `localhost:3000` (service-account token) |
+| `get_recent_deploys` | planned | Bitbucket Pipelines API (read-only token) |
+
+Every tool follows the same template (see `server.py`): docstring written as
+instructions for a junior SRE (it IS the AI's interface — include real example
+queries), one HTTP call with a timeout, reshape + truncate the response,
+`truncated_to`-style honesty metadata, and **never raise** — all failures
+return `{"error": "..."}` so a dead backend degrades one tool, not the server.
+No mutating tools in v1.
+
+## Client setup (Claude Code, on the VPN)
+
+```bash
+claude mcp add --transport http --scope user procal-observability \
+  http://group5-procal-grafana.private.devopsinstitute.id:8088/mcp
+```
+
+## Smoke test
+
+```bash
+cd /opt/mcp-server && sudo -u mcp venv/bin/python test_client.py
+# expect: tools: ['query_loki'] + 5 real grafana-server journal lines
+```
+
+Run after every deploy and every new tool.
+
+## Auth
+
+None on the endpoint in v1 — the VPN is the access boundary (the SG admits
+only the VPN client CIDR, and the tools are read-only). Hardening ladder if
+scope ever grows: bearer token on the server → per-user tokens → OAuth.
+Deliberately not pre-built (aform lesson: don't build auth you don't need).
