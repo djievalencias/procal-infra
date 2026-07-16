@@ -96,7 +96,7 @@ module "iam_grafana" {
   policy_arns = {
     ssm        = aws_iam_policy.ssm_access.arn
     s3         = aws_iam_policy.grafana_s3.arn
-    ai_secrets = module.secrets.read_policy_arns["ai-sm"]
+    ai_secrets = module.secrets.read_policy_arns["ai"]
   }
 }
 
