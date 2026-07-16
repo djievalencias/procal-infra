@@ -144,6 +144,73 @@ def get_recent_deploys(repo: str | None = None, hours: int = 24, limit: int = 10
             "stats": {"window_hours": hours, "repos": list(targets),
                       "returned": len(deploys), "errors": errors}}
 
+@mcp.tool()
+def get_pipeline_logs(repo: str, build_number: int, step: str | None = None,
+                      tail_lines: int = 100) -> dict:
+    """Fetch the log of a Bitbucket pipeline step — answers "WHY did this build fail?".
+
+    Use get_recent_deploys first to find the repo and build_number, then call
+    this. Without `step`, picks the FAILED step automatically (or the last
+    step if none failed). Returns the log tail only — pipeline logs can be
+    huge, so ask for more lines rather than assuming you saw everything.
+
+    Args:
+        repo: one of "maps", "dora", "boots", "infra"
+        build_number: the pipeline's build number (from get_recent_deploys)
+        step: optional step-name filter, case-insensitive substring
+              (e.g. "molecule", "sonar", "release")
+        tail_lines: how many lines from the END of the log (default 100)
+
+    Returns {"repo", "build_number", "step", "step_result", "steps_available",
+    "log_tail": [...], "truncated": bool} or {"error": "..."}.
+    """
+    try:
+        creds = _ai_secret()
+        auth = (creds["ATLASSIAN_EMAIL"], creds["ATLASSIAN_API_TOKEN"])
+    except Exception as e:
+        return {"error": f"bitbucket credentials unavailable: {e}"}
+
+    workspace = os.environ.get("BITBUCKET_WORKSPACE", "academytools")
+    if repo not in REPOS:
+        return {"error": f"unknown repo '{repo}' — one of {list(REPOS)}"}
+    base = f"https://api.bitbucket.org/2.0/repositories/{workspace}/{REPOS[repo]}/pipelines/{build_number}"
+    try:
+        r = httpx.get(f"{base}/steps/", auth=auth, timeout=15)
+        r.raise_for_status()
+        steps = r.json().get("values", [])
+        if not steps:
+            return {"error": f"build {build_number} has no steps (does it exist?)"}
+
+        names = [(s.get("name") or "?") for s in steps]
+        chosen = None
+        if step:  # explicit name filter, case-insensitive substring
+            chosen = next((s for s in steps
+                           if step.lower() in (s.get("name") or "").lower()), None)
+            if chosen is None:
+                return {"error": f"no step matching '{step}'", "steps_available": names}
+        else:     # default: the failed step, else the last one
+            chosen = next((s for s in steps
+                           if ((s.get("state") or {}).get("result") or {}).get("name") == "FAILED"),
+                          steps[-1])
+
+        lr = httpx.get(f"{base}/steps/{chosen['uuid']}/log", auth=auth, timeout=20)
+        lr.raise_for_status()
+        lines = lr.text.splitlines()
+        tail = [ln[:500] for ln in lines[-max(1, tail_lines):]]
+        return {
+            "repo": repo,
+            "build_number": build_number,
+            "step": chosen.get("name"),
+            "step_result": ((chosen.get("state") or {}).get("result") or {}).get("name")
+                           or (chosen.get("state") or {}).get("name"),
+            "steps_available": names,
+            "log_tail": tail,
+            "truncated": len(lines) > len(tail),
+            "total_lines": len(lines),
+        }
+    except Exception as e:
+        return {"error": str(e)}
+
 
 if __name__ == "__main__":
     mcp.run(transport="streamable-http")

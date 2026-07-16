@@ -29,6 +29,7 @@ is the next step and must reproduce exactly this:
 | `query_mimir` | planned | `localhost:9009/prometheus` |
 | `query_tempo` | planned | `localhost:3200` |
 | `list_active_alerts` | planned | Grafana API `localhost:3000` (service-account token) |
+| `get_pipeline_logs` | live | Bitbucket Pipelines API (same credentials as get_recent_deploys) — fetches a step's log tail; auto-picks the FAILED step when none named |
 | `get_recent_deploys` | live | Bitbucket Pipelines API — Atlassian API token (scope `read:pipeline:bitbucket`, named `procal-mcp-server-pipelines-readonly`, owned by Valen's account; rotation = new token → `put-secret-value` on `group5-procal-ai-sm` → restart the service; secret JSON keys are exactly `ATLASSIAN_EMAIL` + `ATLASSIAN_API_TOKEN` — uppercase, case-sensitive). Credentials fetched at call time from Secrets Manager via the instance role — nothing on disk. Needs `secretsmanager:GetSecretValue` on the ai-sm ARN attached to `iam_grafana`. |
 
 Every tool follows the same template (see `server.py`): docstring written as
