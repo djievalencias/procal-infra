@@ -1,4 +1,5 @@
-# Day-1 slice uses only the stdlib (http.server, json, threading) — nothing here yet.
-# Day 2 adds:
-#   httpx>=0.27      # talk to the OpenAI-compatible LLM proxy
+# Day-2a: LLM proxy connection + runtime secret fetch.
+httpx>=0.27      # talk to the OpenAI-compatible LLM proxy
+boto3>=1.34      # fetch the API key / Discord webhook from Secrets Manager at startup
+# Day 2 (next):
 #   mcp>=1.0         # MCP Python SDK client (call Person A's tools)

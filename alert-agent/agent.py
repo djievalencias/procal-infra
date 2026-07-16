@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """alert-agent — turns a firing Grafana alert into an AI "likely cause" follow-up in Discord.
 
-DAY-1 SLICE: receiver + guardrails only. The LLM tool-loop (day 2) and Discord
-delivery are stubbed with clearly-marked TODOs so the HTTP/guardrail shape can be
-built and tested with zero external dependencies (no MCP, no proxy, no Grafana).
+STATUS: receiver + guardrails + a single LLM completion (via the OpenAI-compatible
+proxy) + runtime secret fetch are done. Still TODO (marked in _process): the MCP
+tool-loop so the model can query Loki/Mimir before concluding, and Discord delivery.
 
 THE ONE PRINCIPLE (do not violate): the primary alert is delivered by Grafana
 itself, independently of this service. We only ever ADD a follow-up. Therefore:
@@ -22,16 +22,55 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import httpx
+
 # --- config (env-driven; the ansible role renders these — day 3) -----------------
 LISTEN_HOST = os.environ.get("ALERT_AGENT_HOST", "127.0.0.1")  # localhost-only = the security model
 LISTEN_PORT = int(os.environ.get("ALERT_AGENT_PORT", "9099"))
 COOLDOWN_SECONDS = int(os.environ.get("ALERT_AGENT_COOLDOWN", "300"))  # 5 min per groupKey
+
+# Non-secret config comes from the env (systemd Environment= lines in the unit).
+LLM_PROXY_URL = os.environ.get("LLM_PROXY_URL", "https://llm.devopsinstitute.id")
+LLM_MODEL = os.environ.get("LLM_MODEL", "")  # id from proxy discovery (Step 1); Haiku-class. Not secret.
+LLM_TIMEOUT_SECONDS = int(os.environ.get("ALERT_AGENT_LLM_TIMEOUT", "30"))
+AWS_REGION = os.environ.get("AWS_REGION", "ap-southeast-3")
+
+# SECRETS never touch disk: the unit passes only the secret NAME (non-sensitive) via
+# Environment=ALERT_AGENT_SECRET_NAME=group5-procal-ai-sm; _load_secrets() fetches the
+# values from Secrets Manager into memory at startup (needs the secret_read IAM on the
+# box). Direct env vars are a local-dev fallback when no secret name is set.
+SECRET_NAME = os.environ.get("ALERT_AGENT_SECRET_NAME", "")
+LLM_PROXY_API_KEY = os.environ.get("LLM_PROXY_API_KEY", "")   # secret key: llm_proxy_api_key
+DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")  # secret key: discord_webhook_url
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(message)s",
 )
 log = logging.getLogger("alert-agent")
+
+
+def _load_secrets() -> None:
+    """Fetch credentials from Secrets Manager by NAME so the values never land on
+    disk. No-op when ALERT_AGENT_SECRET_NAME is unset (local dev uses direct env
+    vars). Fail-soft: a fetch failure logs and leaves the env fallbacks in place.
+    """
+    global LLM_PROXY_API_KEY, DISCORD_WEBHOOK_URL
+    if not SECRET_NAME:
+        log.info("no ALERT_AGENT_SECRET_NAME set; using direct env vars (local dev)")
+        return
+    try:
+        import boto3  # lazy: local runs/tests without boto3 still import the module
+
+        raw = boto3.client("secretsmanager", region_name=AWS_REGION) \
+            .get_secret_value(SecretId=SECRET_NAME)["SecretString"]
+        data = json.loads(raw)
+        LLM_PROXY_API_KEY = data.get("llm_proxy_api_key", LLM_PROXY_API_KEY)
+        DISCORD_WEBHOOK_URL = data.get("discord_webhook_url", DISCORD_WEBHOOK_URL)
+        log.info("loaded credentials from Secrets Manager (%s)", SECRET_NAME)
+    except Exception:  # noqa: BLE001 — never crash on a secret fetch; degrade to no follow-up
+        log.warning("could not load secret %s; follow-ups disabled until fixed", SECRET_NAME, exc_info=True)
+
 
 # In-memory cooldown: groupKey -> last-processed epoch seconds. Process-local is
 # fine — a restart just forgets cooldowns, which is safe (worst case: one extra
@@ -74,6 +113,40 @@ def _under_cooldown(group_key: str) -> bool:
         return False
 
 
+# --- LLM proxy client (OpenAI-compatible /v1/chat/completions) --------------------
+_SYSTEM_PROMPT = (
+    "You explain the likely cause of an infrastructure alert in two lines, for an "
+    "on-call engineer. Cite specific values; never invent data. If the information "
+    "is thin, say 'insufficient data to determine cause'. No future tense, no "
+    "narration. Output exactly:\nWhat happened: <one sentence>\nTry next: <one action>"
+)
+
+
+def _ask_llm(messages: list[dict]) -> dict | None:
+    """One OpenAI-compatible chat completion via the proxy. Returns the assistant
+    message dict (may carry tool_calls once tools are wired), or None on ANY failure
+    — fail-soft: a broken LLM path must degrade to 'no follow-up', never a crash.
+    """
+    if not LLM_PROXY_API_KEY or not LLM_MODEL:
+        log.warning("llm not configured (LLM_PROXY_API_KEY / LLM_MODEL unset); no follow-up")
+        return None
+    try:
+        resp = httpx.post(
+            f"{LLM_PROXY_URL}/v1/chat/completions",
+            headers={"Authorization": f"Bearer {LLM_PROXY_API_KEY}"},
+            json={"model": LLM_MODEL, "messages": messages},
+            timeout=LLM_TIMEOUT_SECONDS,
+        )
+        resp.raise_for_status()
+        body = resp.json()
+        usage = body.get("usage", {})
+        log.info("llm ok: model=%s tokens=%s", LLM_MODEL, usage.get("total_tokens", "?"))
+        return body["choices"][0]["message"]
+    except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
+        log.warning("llm call failed (%s); no follow-up", type(exc).__name__)
+        return None
+
+
 # --- the background worker (day 2 fills the middle; day 1 stubs it) ---------------
 def _process(payload: dict) -> None:
     """Do the fallible work off the request thread. MUST NOT raise to the caller."""
@@ -90,15 +163,28 @@ def _process(payload: dict) -> None:
 
         alert = next(a for a in payload["alerts"] if a.get("status") == "firing")
         labels = alert.get("labels", {})
+        annotations = alert.get("annotations", {})
         log.info(
-            "would investigate: alertname=%s severity=%s service=%s env=%s",
+            "investigating: alertname=%s severity=%s service=%s env=%s",
             labels.get("alertname"), labels.get("severity"),
             labels.get("service"), labels.get("env"),
         )
 
-        # TODO(day2): connect MCP (list_tools) -> translate to OpenAI tools ->
-        #   tool-loop against the proxy (caps: 5 iters, ~8k tokens, 30s/tool) ->
-        #   build the two-line conclusion.
+        # Day-2a: a single tool-less completion — proves the proxy connection end to
+        # end (config -> auth -> model). The MCP tool-loop (list_tools -> OpenAI
+        # tools -> iterate with caps) still slots in here next.
+        messages = [
+            {"role": "system", "content": _SYSTEM_PROMPT},
+            {"role": "user", "content": "Alert fired:\n"
+             f"labels: {json.dumps(labels)}\nannotations: {json.dumps(annotations)}"},
+        ]
+        answer = _ask_llm(messages)
+        if answer is None:
+            return  # already logged; no follow-up
+        log.info("likely-cause draft:\n%s", answer.get("content", "<no content>"))
+
+        # TODO(day2): MCP list_tools -> OpenAI tools -> tool-loop (caps: 5 iters,
+        #   ~8k tokens, 30s/tool) so the model can query Loki/Mimir before concluding.
         # TODO(day2): POST a blue embed to the Discord webhook (fail-soft).
     except Exception:  # noqa: BLE001 — fail-soft is the whole point: never crash the worker
         log.warning("follow-up dropped: unhandled error in background worker", exc_info=True)
@@ -133,6 +219,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    _load_secrets()  # fetch credentials into memory before we start serving
     server = ThreadingHTTPServer((LISTEN_HOST, LISTEN_PORT), _Handler)
     log.info("alert-agent listening on http://%s:%d (cooldown=%ds)",
              LISTEN_HOST, LISTEN_PORT, COOLDOWN_SECONDS)
