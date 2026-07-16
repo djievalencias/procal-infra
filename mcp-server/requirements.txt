@@ -3,3 +3,4 @@
 #   /opt/mcp-server/venv/bin/pip freeze | grep -i -E "^(mcp|httpx)="
 mcp[cli]==1.28.1
 httpx
+boto3
