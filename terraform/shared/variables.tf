@@ -64,3 +64,10 @@ variable "sonarqube_data_volume_size" {
   default     = 20
   description = "Size (GiB) of the persistent EBS data volume for SonarQube."
 }
+
+variable "secrets" {
+  type = map(object({
+    description = optional(string, "Managed app credentials.")
+  }))
+  description = "Secrets to create, keyed by service name."
+}

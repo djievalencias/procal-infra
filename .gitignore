@@ -20,3 +20,7 @@ override.tf.json
 
 # Keep the provider lock file committed (consistent versions across the team):
 # .terraform.lock.hcl is intentionally NOT ignored.
+
+# Python
+__pycache__/
+*.py[cod]

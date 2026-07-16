@@ -78,6 +78,7 @@ terraform/
   envs/prod/         # compute/data/events/secrets/iam/edge(.tf)
 ansible/             # app-layer roles + playbooks, consumed two ways (see App deploy model above)
 packer/              # app.pkr.hcl — bakes the prod golden group5-procal-app AMI via bake.yml
+alert-agent/         # Python service: firing Grafana alert -> AI "likely cause" Discord follow-up (see docs/alert-agent-runbook.md)
 docs/                # ansible-pipeline-runbook.md (operations) + adr/ (decisions) + design notes
 .claude/             # shared project skills + hooks (e.g. docs-sync)
 ```
