@@ -194,6 +194,10 @@ def get_pipeline_logs(repo: str, build_number: int, step: str | None = None,
                           steps[-1])
 
         lr = httpx.get(f"{base}/steps/{chosen['uuid']}/log", auth=auth, timeout=20)
+        if lr.status_code in (301, 302, 307, 308):
+            # Bitbucket stores step logs in S3 and redirects to a presigned URL.
+            # Follow it WITHOUT our Basic auth — S3 rejects a second auth mechanism.
+            lr = httpx.get(lr.headers["location"], timeout=30)
         lr.raise_for_status()
         lines = lr.text.splitlines()
         tail = [ln[:500] for ln in lines[-max(1, tail_lines):]]
