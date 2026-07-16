@@ -1,6 +1,6 @@
 ---
 name: docs-sync
-description: Use when committing or pushing procal-infra changes that touch terraform/, ansible/, packer/, or bitbucket-pipelines.yml; when a hook reminder mentions docs-sync; or when asked whether this repo's documentation matches the codebase (docs drift, stale docs, doc alignment check).
+description: Use when committing or pushing procal-infra changes that touch terraform/, ansible/, packer/, alert-agent/, or bitbucket-pipelines.yml; when a hook reminder mentions docs-sync; or when asked whether this repo's documentation matches the codebase (docs drift, stale docs, doc alignment check).
 ---
 
 # docs-sync — keep procal-infra docs aligned with the code
@@ -24,6 +24,7 @@ claim in it (for tables: every cell) against the code before moving on.
 | `ansible/**` | runbook (whole); CLAUDE.md "App deploy model"; CONTEXT.md "Deploy model terms" |
 | `terraform/**` | CLAUDE.md "Repo layout", "The contract", "Network / VPN", "Hard rules"; README (matching sections) |
 | `packer/**` | runbook "prod-bake"; CLAUDE.md AMI mentions |
+| `alert-agent/**` | `docs/alert-agent-runbook.md` (whole); CLAUDE.md if it gains a component entry |
 | anything | README "Status" / "Still OPEN" blocks — they rot fastest |
 
 `docs/adr/*` is **append-only**: never edit an ADR to match reality; a changed

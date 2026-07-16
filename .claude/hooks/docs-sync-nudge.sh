@@ -2,8 +2,8 @@
 # docs-sync nudge — PostToolUse hook (Bash matcher), committed to the repo so
 # every teammate's Claude Code session gets it. After a `git commit` whose
 # commit touches high-drift code paths (terraform/, ansible/, packer/,
-# bitbucket-pipelines.yml) WITHOUT touching any mapped doc, inject a reminder
-# to run the docs-sync skill. Advisory only — never blocks anything.
+# alert-agent/, bitbucket-pipelines.yml) WITHOUT touching any mapped doc, inject
+# a reminder to run the docs-sync skill. Advisory only — never blocks anything.
 set -u
 payload=$(cat)
 
@@ -20,7 +20,7 @@ if [ -n "$dir" ]; then cd "$dir" 2>/dev/null || exit 0; fi
 git rev-parse --git-dir >/dev/null 2>&1 || exit 0
 
 changed=$(git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null) || exit 0
-printf '%s\n' "$changed" | grep -qE '^(terraform/|ansible/|packer/|bitbucket-pipelines\.yml$)' || exit 0
+printf '%s\n' "$changed" | grep -qE '^(terraform/|ansible/|packer/|alert-agent/|bitbucket-pipelines\.yml$)' || exit 0
 printf '%s\n' "$changed" | grep -qE '^(docs/|CLAUDE\.md$|CONTEXT\.md$|README\.md$)' && exit 0
 
 python3 - <<'PY'
