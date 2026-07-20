@@ -31,6 +31,12 @@
     mode: "0644"
   loop:
     - agent.py
+    - config.py
+    - guardrails.py
+    - llm.py
+    - investigate.py
+    - notify.py
+    - worker.py
     - requirements.txt
   notify: Restart alert-agent
 

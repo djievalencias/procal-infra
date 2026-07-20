@@ -19,7 +19,20 @@ Grafana alerting ─contact point: Discord──────► Discord         
 alert-agent ─follow-up "likely cause" embed──► same Discord channel
 ```
 
-We consume Person A's **MCP tools**; we never query Loki/Mimir directly.
+We consume the MCP server's tools; we never query Loki/Mimir directly.
+
+## Code map
+
+```
+agent.py        entrypoint: HTTP receiver (200-first, background thread) + startup
+config.py       ALL settings + runtime secret fetch (read via config.X — never from-import
+                mutable values, or you snapshot the empty pre-secret string)
+guardrails.py   skip checks + per-groupKey cooldown (before any token is spent)
+llm.py          OpenAI-compatible proxy client + the system prompt
+investigate.py  the capped MCP tool loop (async — its docstring maps the sync/async hops)
+notify.py       blue Discord embed + cost footer
+worker.py       process(): guardrails -> investigate -> notify (never raises)
+```
 
 ## Build status
 
