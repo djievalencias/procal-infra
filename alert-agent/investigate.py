@@ -82,10 +82,10 @@ async def _tool_loop(session, messages: list[dict], tools: list[dict]) -> tuple[
         if spent >= config.TOKEN_BUDGET:
             log.info("token budget hit (%d tok); forcing conclusion", spent)
             break
-    # ran out of iterations/budget -> force a text conclusion (no tools this pass)
+    # Ran out of iterations/budget -> force a text conclusion.
     messages.append({"role": "user",
                      "content": "Stop investigating. Write your conclusion from what you have."})
-    body = await asyncio.to_thread(ask_llm, messages)
+    body = await asyncio.to_thread(ask_llm, messages, tools)
     spent += (body or {}).get("usage", {}).get("total_tokens", 0)
     return (message_of(body) or {}).get("content"), {"tokens": spent, "iters": iters}
 
