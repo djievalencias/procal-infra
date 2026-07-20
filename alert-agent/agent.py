@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """alert-agent — turns a firing Grafana alert into an AI "likely cause" follow-up in Discord.
 
-STATUS: receiver + guardrails + a single LLM completion (via the OpenAI-compatible
-proxy) + runtime secret fetch are done. Still TODO (marked in _process): the MCP
-tool-loop so the model can query Loki/Mimir before concluding, and Discord delivery.
+STATUS: complete pipeline — receiver + guardrails + runtime secret fetch + the
+capped MCP tool loop (the model queries the observability tools before concluding)
++ Discord embed delivery with the cost footer. Remaining work is integration, not
+code: proxy discovery picks LLM_MODEL, and the drills in docs/alert-agent-runbook.md.
 
 THE ONE PRINCIPLE (do not violate): the primary alert is delivered by Grafana
 itself, independently of this service. We only ever ADD a follow-up. Therefore:
@@ -235,15 +236,17 @@ async def _investigate_async(labels: dict, annotations: dict) -> tuple[str | Non
     """Open the MCP session, discover tools, and run the tool loop. If MCP is
     unreachable, degrade to one tool-less completion (thinner, but not broken).
     Returns (conclusion, stats) like _tool_loop."""
-    from mcp import ClientSession  # lazy: structural runs/tests don't need the SDK
-    from mcp.client.streamable_http import streamablehttp_client
-
     messages = [
         {"role": "system", "content": _SYSTEM_PROMPT},
         {"role": "user", "content": "Alert fired:\n"
          f"labels: {json.dumps(labels)}\nannotations: {json.dumps(annotations)}"},
     ]
     try:
+        # Imports inside the try: a missing/broken MCP SDK degrades to the
+        # labels-only fallback below, same as an unreachable server.
+        from mcp import ClientSession
+        from mcp.client.streamable_http import streamablehttp_client
+
         async with streamablehttp_client(MCP_URL) as (read, write, _):
             async with ClientSession(read, write) as session:
                 await session.initialize()
