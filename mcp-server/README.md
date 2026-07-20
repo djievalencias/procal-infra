@@ -12,7 +12,10 @@ Deployed manually on the grafana box — the ansible role (`roles/mcp_server`)
 is the next step and must reproduce exactly this:
 
 - venv at `/opt/mcp-server/venv`, Python 3.10, deps per `requirements.txt`
-- code at `/opt/mcp-server/server.py` (this directory is the source of truth)
+- code at `/opt/mcp-server/` — the whole tree: `server.py` (entrypoint),
+  `common.py` (mcp instance + secrets), `tools/` (one module per domain;
+  importing a module registers its tools). This repo directory is the source
+  of truth; deploys must copy ALL of it, not just server.py
 - systemd unit `mcp-server.service`: runs as the system user `mcp`,
   `WorkingDirectory=/opt/mcp-server` (pydantic-settings stats `.env` in cwd —
   a cwd the user can't read crashes startup), `Restart=always`,
