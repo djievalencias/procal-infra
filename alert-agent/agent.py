@@ -200,19 +200,22 @@ async def _run_tool(session, call: dict) -> str:
         return json.dumps({"error": type(exc).__name__})
 
 
-async def _tool_loop(session, messages: list[dict], tools: list[dict]) -> str | None:
+async def _tool_loop(session, messages: list[dict], tools: list[dict]) -> tuple[str | None, dict]:
     """Send messages+tools to the model; run any tool_calls via MCP; feed results
-    back; repeat. Bounded by MAX_TOOL_ITERS and TOKEN_BUDGET. Returns the final text."""
+    back; repeat. Bounded by MAX_TOOL_ITERS and TOKEN_BUDGET. Returns
+    (final text, stats) — stats feeds the Discord footer's cost line."""
     spent = 0
+    iters = 0
     for _ in range(MAX_TOOL_ITERS):
+        iters += 1
         body = await asyncio.to_thread(_ask_llm, messages, tools)
         message = _message_of(body)
         if message is None:
-            return None
+            return None, {"tokens": spent, "iters": iters}
         spent += (body or {}).get("usage", {}).get("total_tokens", 0)
         calls = message.get("tool_calls")
         if not calls:
-            return message.get("content")  # the model concluded
+            return message.get("content"), {"tokens": spent, "iters": iters}  # the model concluded
         messages.append(message)  # the assistant turn carrying the tool_calls
         for call in calls:
             output = await _run_tool(session, call)
@@ -223,12 +226,15 @@ async def _tool_loop(session, messages: list[dict], tools: list[dict]) -> str | 
     # ran out of iterations/budget → force a text conclusion (no tools this pass)
     messages.append({"role": "user",
                      "content": "Stop investigating. Write your conclusion from what you have."})
-    return (_message_of(await asyncio.to_thread(_ask_llm, messages)) or {}).get("content")
+    body = await asyncio.to_thread(_ask_llm, messages)
+    spent += (body or {}).get("usage", {}).get("total_tokens", 0)
+    return (_message_of(body) or {}).get("content"), {"tokens": spent, "iters": iters}
 
 
-async def _investigate_async(labels: dict, annotations: dict) -> str | None:
+async def _investigate_async(labels: dict, annotations: dict) -> tuple[str | None, dict]:
     """Open the MCP session, discover tools, and run the tool loop. If MCP is
-    unreachable, degrade to one tool-less completion (thinner, but not broken)."""
+    unreachable, degrade to one tool-less completion (thinner, but not broken).
+    Returns (conclusion, stats) like _tool_loop."""
     from mcp import ClientSession  # lazy: structural runs/tests don't need the SDK
     from mcp.client.streamable_http import streamablehttp_client
 
@@ -248,7 +254,36 @@ async def _investigate_async(labels: dict, annotations: dict) -> str | None:
                 return await _tool_loop(session, messages, tools)
     except Exception as exc:  # noqa: BLE001 — MCP down must not break the worker
         log.warning("mcp unavailable (%s); drafting from labels only", type(exc).__name__)
-        return (_message_of(await asyncio.to_thread(_ask_llm, messages)) or {}).get("content")
+        body = await asyncio.to_thread(_ask_llm, messages)
+        tokens = (body or {}).get("usage", {}).get("total_tokens", 0)
+        return (_message_of(body) or {}).get("content"), {"tokens": tokens, "iters": 0}
+
+
+# --- Discord delivery (the follow-up embed; fail-soft like everything else) --------
+_EMBED_BLUE = 0x3498DB  # advisory blue — visually distinct from Grafana's red primary
+
+
+def _post_discord(alertname: str, conclusion: str, stats: dict, latency_s: float) -> None:
+    """POST the two-line conclusion as a blue embed. The footer makes the cost of
+    every follow-up visible forever (model · tokens · iterations · latency).
+    Fail-soft: any failure logs a WARNING and drops the follow-up."""
+    if not DISCORD_WEBHOOK_URL:
+        log.warning("discord webhook not configured; follow-up dropped")
+        return
+    footer = (f"{LLM_MODEL} · {stats.get('tokens', 0) / 1000:.1f}k tok · "
+              f"{stats.get('iters', 0)} iters · {latency_s:.1f}s")
+    embed = {
+        "title": f"🤖 Likely cause — {alertname}",
+        "description": conclusion,
+        "color": _EMBED_BLUE,
+        "footer": {"text": footer},
+    }
+    try:
+        resp = httpx.post(DISCORD_WEBHOOK_URL, json={"embeds": [embed]}, timeout=10)
+        resp.raise_for_status()
+        log.info("follow-up delivered (%s)", footer)
+    except httpx.HTTPError as exc:  # fail-soft: Discord down = no follow-up, never a crash
+        log.warning("discord delivery failed (%s); follow-up dropped", type(exc).__name__)
 
 
 # --- the background worker (day 2 fills the middle; day 1 stubs it) ---------------
@@ -275,13 +310,15 @@ def _process(payload: dict) -> None:
         )
 
         # Run the MCP tool loop (own event loop per alert — this worker thread has
-        # none). Returns the model's two-line conclusion, or None on any failure.
-        conclusion = asyncio.run(_investigate_async(labels, annotations))
+        # none). Returns the model's two-line conclusion + cost stats.
+        started = time.monotonic()
+        conclusion, stats = asyncio.run(_investigate_async(labels, annotations))
         if not conclusion:
             return  # already logged; no follow-up
         log.info("likely-cause:\n%s", conclusion)
 
-        # TODO(day2): POST a blue embed to the Discord webhook (fail-soft).
+        _post_discord(labels.get("alertname", "unknown"), conclusion, stats,
+                      latency_s=time.monotonic() - started)
     except Exception:  # noqa: BLE001 — fail-soft is the whole point: never crash the worker
         log.warning("follow-up dropped: unhandled error in background worker", exc_info=True)
 
