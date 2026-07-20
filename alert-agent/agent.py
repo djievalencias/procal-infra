@@ -36,6 +36,10 @@ LLM_MODEL = os.environ.get("LLM_MODEL", "")  # id from proxy discovery (Step 1);
 LLM_TIMEOUT_SECONDS = int(os.environ.get("ALERT_AGENT_LLM_TIMEOUT", "30"))
 AWS_REGION = os.environ.get("AWS_REGION", "ap-southeast-3")
 MCP_URL = os.environ.get("MCP_URL", "http://localhost:8088/mcp")  # Person A's server (streamable HTTP)
+# Tool-loop caps (all three, no exceptions — a crash-looping model can't run away).
+MAX_TOOL_ITERS = int(os.environ.get("ALERT_AGENT_MAX_ITERS", "5"))
+TOKEN_BUDGET = int(os.environ.get("ALERT_AGENT_TOKEN_BUDGET", "8000"))
+TOOL_TIMEOUT_SECONDS = int(os.environ.get("ALERT_AGENT_TOOL_TIMEOUT", "30"))
 
 # SECRETS never touch disk: the unit passes only the secret NAME (non-sensitive) via
 # Environment=ALERT_AGENT_SECRET_NAME=group5-procal-ai-sm; _load_secrets() fetches the
@@ -118,75 +122,133 @@ def _under_cooldown(group_key: str) -> bool:
 # --- LLM proxy client (OpenAI-compatible /v1/chat/completions) --------------------
 _SYSTEM_PROMPT = (
     "You explain the likely cause of an infrastructure alert in two lines, for an "
-    "on-call engineer. Cite specific values; never invent data. If the information "
-    "is thin, say 'insufficient data to determine cause'. No future tense, no "
-    "narration. Output exactly:\nWhat happened: <one sentence>\nTry next: <one action>"
+    "on-call engineer. Use the tools to check logs/metrics before concluding. Cite "
+    "specific values; never invent data. If the data is thin, say 'insufficient data "
+    "to determine cause'. No future tense, no narration. Output exactly:\n"
+    "What happened: <one sentence>\nTry next: <one action>"
 )
 
 
-def _ask_llm(messages: list[dict]) -> dict | None:
-    """One OpenAI-compatible chat completion via the proxy. Returns the assistant
-    message dict (may carry tool_calls once tools are wired), or None on ANY failure
-    — fail-soft: a broken LLM path must degrade to 'no follow-up', never a crash.
+def _ask_llm(messages: list[dict], tools: list[dict] | None = None) -> dict | None:
+    """One OpenAI-compatible chat completion via the proxy. Returns the full response
+    body (the caller reads choices[0].message + usage), or None on ANY failure —
+    fail-soft: a broken LLM path degrades to 'no follow-up', never a crash.
     """
     if not LLM_PROXY_API_KEY or not LLM_MODEL:
         log.warning("llm not configured (LLM_PROXY_API_KEY / LLM_MODEL unset); no follow-up")
         return None
+    payload = {"model": LLM_MODEL, "messages": messages}
+    if tools:
+        payload["tools"] = tools
     try:
         resp = httpx.post(
             f"{LLM_PROXY_URL}/v1/chat/completions",
             headers={"Authorization": f"Bearer {LLM_PROXY_API_KEY}"},
-            json={"model": LLM_MODEL, "messages": messages},
+            json=payload,
             timeout=LLM_TIMEOUT_SECONDS,
         )
         resp.raise_for_status()
-        body = resp.json()
-        usage = body.get("usage", {})
-        log.info("llm ok: model=%s tokens=%s", LLM_MODEL, usage.get("total_tokens", "?"))
-        return body["choices"][0]["message"]
-    except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
+        return resp.json()
+    except (httpx.HTTPError, ValueError) as exc:
         log.warning("llm call failed (%s); no follow-up", type(exc).__name__)
         return None
 
 
-# --- MCP client (Person A's observability tools, streamable HTTP) -----------------
-async def _fetch_mcp_tools_async() -> list[dict]:
-    """Connect to the MCP server, list its tools, and translate each to OpenAI
-    function-calling format. The MCP inputSchema IS a JSON schema, so it maps 1:1.
-    """
+def _message_of(body: dict | None) -> dict | None:
+    """Safely pull the assistant message out of a chat-completion body."""
+    try:
+        return body["choices"][0]["message"] if body else None
+    except (KeyError, IndexError, TypeError):
+        return None
+
+
+# --- MCP client + the tool loop (Person A's observability tools, streamable HTTP) --
+def _to_openai_tool(tool) -> dict:
+    """One MCP tool -> OpenAI function-calling format (inputSchema IS a JSON schema)."""
+    return {
+        "type": "function",
+        "function": {
+            "name": tool.name,
+            "description": tool.description or "",
+            "parameters": tool.inputSchema,
+        },
+    }
+
+
+def _mcp_result_text(result) -> str:
+    """Flatten an MCP CallToolResult's content blocks to text for the model."""
+    parts = [getattr(block, "text", None) for block in getattr(result, "content", [])]
+    parts = [p for p in parts if p]
+    return "\n".join(parts) if parts else "(no content)"
+
+
+async def _run_tool(session, call: dict) -> str:
+    """Execute one tool_call via MCP, capped at TOOL_TIMEOUT_SECONDS. A failure or
+    timeout returns an error string to the model (the loop continues) — never raises."""
+    fn = call.get("function", {})
+    name = fn.get("name", "")
+    try:
+        args = json.loads(fn.get("arguments") or "{}")
+        result = await asyncio.wait_for(session.call_tool(name, args), timeout=TOOL_TIMEOUT_SECONDS)
+        log.info("tool ok: %s", name)
+        return _mcp_result_text(result)
+    except asyncio.TimeoutError:
+        log.warning("tool timeout: %s", name)
+        return json.dumps({"error": "timeout"})
+    except Exception as exc:  # noqa: BLE001 — a bad tool call must not abort the loop
+        log.warning("tool failed: %s (%s)", name, type(exc).__name__)
+        return json.dumps({"error": type(exc).__name__})
+
+
+async def _tool_loop(session, messages: list[dict], tools: list[dict]) -> str | None:
+    """Send messages+tools to the model; run any tool_calls via MCP; feed results
+    back; repeat. Bounded by MAX_TOOL_ITERS and TOKEN_BUDGET. Returns the final text."""
+    spent = 0
+    for _ in range(MAX_TOOL_ITERS):
+        body = await asyncio.to_thread(_ask_llm, messages, tools)
+        message = _message_of(body)
+        if message is None:
+            return None
+        spent += (body or {}).get("usage", {}).get("total_tokens", 0)
+        calls = message.get("tool_calls")
+        if not calls:
+            return message.get("content")  # the model concluded
+        messages.append(message)  # the assistant turn carrying the tool_calls
+        for call in calls:
+            output = await _run_tool(session, call)
+            messages.append({"role": "tool", "tool_call_id": call.get("id"), "content": output})
+        if spent >= TOKEN_BUDGET:
+            log.info("token budget hit (%d tok); forcing conclusion", spent)
+            break
+    # ran out of iterations/budget → force a text conclusion (no tools this pass)
+    messages.append({"role": "user",
+                     "content": "Stop investigating. Write your conclusion from what you have."})
+    return (_message_of(await asyncio.to_thread(_ask_llm, messages)) or {}).get("content")
+
+
+async def _investigate_async(labels: dict, annotations: dict) -> str | None:
+    """Open the MCP session, discover tools, and run the tool loop. If MCP is
+    unreachable, degrade to one tool-less completion (thinner, but not broken)."""
     from mcp import ClientSession  # lazy: structural runs/tests don't need the SDK
     from mcp.client.streamable_http import streamablehttp_client
 
-    async with streamablehttp_client(MCP_URL) as (read, write, _):
-        async with ClientSession(read, write) as session:
-            await session.initialize()
-            listed = await session.list_tools()
-            return [
-                {
-                    "type": "function",
-                    "function": {
-                        "name": tool.name,
-                        "description": tool.description or "",
-                        "parameters": tool.inputSchema,
-                    },
-                }
-                for tool in listed.tools
-            ]
-
-
-def _list_mcp_tools() -> list[dict]:
-    """Sync wrapper: return the MCP tools in OpenAI format, or [] on any failure.
-    Fail-soft — if the MCP server is down the agent still drafts from the alert
-    labels alone (a thinner, but non-crashing, follow-up).
-    """
+    messages = [
+        {"role": "system", "content": _SYSTEM_PROMPT},
+        {"role": "user", "content": "Alert fired:\n"
+         f"labels: {json.dumps(labels)}\nannotations: {json.dumps(annotations)}"},
+    ]
     try:
-        tools = asyncio.run(_fetch_mcp_tools_async())
-        log.info("mcp: %d tool(s) available (%s)",
-                 len(tools), ", ".join(t["function"]["name"] for t in tools) or "none")
-        return tools
-    except Exception as exc:  # noqa: BLE001 — MCP being down must not break the worker
-        log.warning("mcp connect/list_tools failed (%s); proceeding without tools", type(exc).__name__)
-        return []
+        async with streamablehttp_client(MCP_URL) as (read, write, _):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                listed = await session.list_tools()
+                tools = [_to_openai_tool(t) for t in listed.tools]
+                log.info("mcp: %d tool(s) (%s)", len(tools),
+                         ", ".join(t["function"]["name"] for t in tools) or "none")
+                return await _tool_loop(session, messages, tools)
+    except Exception as exc:  # noqa: BLE001 — MCP down must not break the worker
+        log.warning("mcp unavailable (%s); drafting from labels only", type(exc).__name__)
+        return (_message_of(await asyncio.to_thread(_ask_llm, messages)) or {}).get("content")
 
 
 # --- the background worker (day 2 fills the middle; day 1 stubs it) ---------------
@@ -212,30 +274,13 @@ def _process(payload: dict) -> None:
             labels.get("service"), labels.get("env"),
         )
 
-        # Discover the observability tools Person A's MCP server exposes. Empty on
-        # failure (fail-soft) — the draft below still runs, just without tool access.
-        tools = _list_mcp_tools()
-
-        # Day-2b: a single completion, tools ADVERTISED to the model but not yet
-        # executed — proves the MCP connection + tool translation. The full loop
-        # (run the model's tool_calls via session.call_tool, feed results back,
-        # iterate with caps) slots in here next.
-        messages = [
-            {"role": "system", "content": _SYSTEM_PROMPT},
-            {"role": "user", "content": "Alert fired:\n"
-             f"labels: {json.dumps(labels)}\nannotations: {json.dumps(annotations)}"},
-        ]
-        answer = _ask_llm(messages)
-        if answer is None:
+        # Run the MCP tool loop (own event loop per alert — this worker thread has
+        # none). Returns the model's two-line conclusion, or None on any failure.
+        conclusion = asyncio.run(_investigate_async(labels, annotations))
+        if not conclusion:
             return  # already logged; no follow-up
-        if answer.get("tool_calls"):
-            log.info("model requested %d tool call(s) — loop not wired yet (next step)",
-                     len(answer["tool_calls"]))
-        log.info("likely-cause draft:\n%s", answer.get("content", "<no content>"))
+        log.info("likely-cause:\n%s", conclusion)
 
-        # TODO(next): the tool LOOP — pass `tools` to _ask_llm, execute each
-        #   tool_call via session.call_tool(name, args), append role:"tool" results,
-        #   repeat (caps: 5 iters, ~8k tokens, 30s/tool), then conclude.
         # TODO(day2): POST a blue embed to the Discord webhook (fail-soft).
     except Exception:  # noqa: BLE001 — fail-soft is the whole point: never crash the worker
         log.warning("follow-up dropped: unhandled error in background worker", exc_info=True)
