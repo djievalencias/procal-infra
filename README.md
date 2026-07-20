@@ -202,7 +202,7 @@ inventory — groups `env_*` / `svc_*` from instance tags, always scope with
 
 | Playbook | Does |
 |----------|------|
-| `site.yml` | full provision + deploy sweep (apps, nginx, grafana/sonarqube web frontends) — staging's one-shot |
+| `site.yml` | full provision + deploy sweep (apps, nginx, grafana/sonarqube web frontends, alert-agent) — staging's one-shot |
 | `bake.yml` | the Packer provision run: base + deploy + alloy + maps + dora, no nginx, no app code |
 | `deploy.yml` | deploy-only push: pull the current artifact + restart, nothing else |
 | `openvpn.yml` | provision the OpenVPN server (idempotent, never rotates PKI) |
@@ -211,9 +211,9 @@ inventory — groups `env_*` / `svc_*` from instance tags, always scope with
 | `bitbucket-runner.yml` / `gitea-runner.yml` | provision the self-hosted CI runners |
 
 Each core role has a **Molecule test suite** (`base`, `deploy`, `maps`, `dora`,
-`sonarqube`, `nginx`, `grafana`, `alloy`) — they run in the PR pipeline's
-cloud `molecule` step (the one step not on the self-hosted runner: it needs
-privileged docker-in-docker).
+`sonarqube`, `nginx`, `grafana`, `alloy`, `alert_agent`) — they run in the PR
+pipeline's cloud `molecule` step (the one step not on the self-hosted runner:
+it needs privileged docker-in-docker).
 
 ---
 

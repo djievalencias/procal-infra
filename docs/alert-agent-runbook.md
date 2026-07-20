@@ -64,9 +64,9 @@ optimizing for volume, not brilliance. **Record everything you learn in
 
 ## Step 2 — the webhook receiver
 
-- Python 3.11+, dependencies: `httpx` and `mcp` (the MCP Python SDK, for the
-  client). Keep it minimal — no web framework needed; `http.server` or
-  `uvicorn`+few lines both fine.
+- Python 3.11+, dependencies: `httpx`, `mcp` (the MCP Python SDK, for the
+  client) and `boto3` (runtime secret fetch — see Step 8). Keep it minimal —
+  no web framework needed; `http.server` or `uvicorn`+few lines both fine.
 - Listen on **127.0.0.1:9099 only**. Grafana POSTs from the same box, so no
   firewall/SG changes — and being localhost-only is your security model.
 - Grafana sends the standard alerting webhook JSON. The fields you care about:
@@ -163,13 +163,17 @@ secret-fetch pattern):
 - venv at `/opt/alert-agent`, code copied from the repo.
 - Hardened systemd unit: non-root user, `ProtectSystem=strict`,
   `NoNewPrivileges=true`, `Restart=always`.
-- `EnvironmentFile` (root-owned, 0600) rendered by ansible with:
-  `LLM_PROXY_URL`, `LLM_PROXY_API_KEY`, `LLM_MODEL`, `DISCORD_WEBHOOK_URL`,
-  `MCP_URL`. Values come controller-side from Secrets Manager
-  (`amazon.aws.aws_secret` lookup — see `roles/gitea_runner/tasks/main.yml`).
+- `EnvironmentFile` (root-owned, 0600) rendered by ansible with **non-secrets
+  only**: `ALERT_AGENT_PORT`, `ALERT_AGENT_SECRET_NAME`, `LLM_PROXY_URL`,
+  `LLM_MODEL`, `MCP_URL`. The credentials (`llm_proxy_api_key`,
+  `discord_webhook_url`) are fetched **at runtime by name** from Secrets
+  Manager by `agent.py` (`_load_secrets`, via boto3) — they never land on
+  disk. Requires `secretsmanager:GetSecretValue` on the grafana instance role
+  (attached: `shared/iam.tf` → `module.secrets.read_policy_arns["ai"]`).
 - Wire into `playbooks/site.yml` for `svc_grafana` + the shared-deploy sweep.
-- Molecule scenario: unit + venv exist, service state gated like the grafana
-  role (no real secrets in test containers).
+- Molecule scenario: converges **secretless** (empty secret name/model — the
+  agent's fail-soft posture), then asserts code/venv/env/unit exist, the
+  service is enabled + active, and a canned POST gets `200 accepted`.
 
 The Grafana side (Valen does this, coordinate timing): a second contact point
 (type webhook, URL `http://127.0.0.1:9099`) + notification policy fanning out
