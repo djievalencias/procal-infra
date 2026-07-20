@@ -1,0 +1,10 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+  vars:
+    alert_agent_src_dir: "{{ playbook_dir }}/../../../../../alert-agent"
+    alert_agent_secret_name: ""
+    alert_agent_llm_model: ""
+  roles:
+    - alert_agent

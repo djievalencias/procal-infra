@@ -98,6 +98,7 @@ pipelines:
                 - cd ../nginx && molecule test
                 - cd ../grafana && molecule test
                 - cd ../alloy && molecule test --all
+                - cd ../alert_agent && molecule test
           - step:
               name: trivy (secret + misconfig)
               runs-on: [self.hosted, linux, procalvpc]

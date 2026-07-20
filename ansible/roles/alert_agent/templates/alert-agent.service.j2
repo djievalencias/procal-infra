@@ -1,0 +1,18 @@
+[Unit]
+Description=alert-agent (AI likely-cause follow-ups for Grafana alerts)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User={{ alert_agent_user }}
+EnvironmentFile={{ alert_agent_dir }}/alert-agent.env
+ExecStart={{ alert_agent_dir }}/.venv/bin/python {{ alert_agent_dir }}/agent.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

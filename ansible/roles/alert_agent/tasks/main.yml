@@ -1,0 +1,71 @@
+---
+- name: Install python venv support
+  ansible.builtin.apt:
+    name:
+      - python3-venv
+      - python3-pip
+    state: present
+    update_cache: true
+
+- name: Ensure the alert-agent service user exists
+  ansible.builtin.user:
+    name: "{{ alert_agent_user }}"
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Ensure the install directory exists
+  ansible.builtin.file:
+    path: "{{ alert_agent_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Copy the agent source from the repo
+  ansible.builtin.copy:
+    src: "{{ alert_agent_src_dir }}/{{ item }}"
+    dest: "{{ alert_agent_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - agent.py
+    - requirements.txt
+  notify: Restart alert-agent
+
+- name: Create the venv
+  ansible.builtin.command:
+    cmd: python3 -m venv {{ alert_agent_dir }}/.venv
+    creates: "{{ alert_agent_dir }}/.venv/bin/python"
+
+- name: Install python dependencies into the venv
+  ansible.builtin.pip:
+    requirements: "{{ alert_agent_dir }}/requirements.txt"
+    virtualenv: "{{ alert_agent_dir }}/.venv"
+  notify: Restart alert-agent
+
+- name: Render the environment file
+  ansible.builtin.template:
+    src: alert-agent.env.j2
+    dest: "{{ alert_agent_dir }}/alert-agent.env"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart alert-agent
+
+- name: Install the systemd unit
+  ansible.builtin.template:
+    src: alert-agent.service.j2
+    dest: /etc/systemd/system/alert-agent.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart alert-agent
+
+- name: Enable the alert-agent service
+  ansible.builtin.systemd:
+    name: alert-agent
+    enabled: true
+    state: "{{ alert_agent_service_state }}"
+    daemon_reload: true

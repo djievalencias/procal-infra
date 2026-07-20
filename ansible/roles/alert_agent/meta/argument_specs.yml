@@ -1,0 +1,51 @@
+---
+argument_specs:
+  main:
+    short_description: AI likely-cause follow-up agent for Grafana alerts.
+    description:
+      - Installs the alert-agent (alert-agent/ in the repo) into a venv on the
+        grafana box with a hardened systemd unit. Grafana's webhook contact
+        point POSTs firing alerts to 127.0.0.1:9099; the agent asks the LLM
+        proxy (with Person A's MCP observability tools) for a likely cause and
+        posts a blue follow-up embed to Discord. Fail-soft by design - the
+        primary alert never depends on this service.
+      - Secrets are fetched at RUNTIME by name from Secrets Manager (they never
+        land on disk); the box's instance role needs secretsmanager:GetSecretValue
+        on alert_agent_secret_name.
+    options:
+      alert_agent_dir:
+        type: str
+        default: /opt/alert-agent
+        description: Install prefix (code, venv, env file).
+      alert_agent_user:
+        type: str
+        default: alert-agent
+        description: Non-root system user the service runs as.
+      alert_agent_port:
+        type: int
+        default: 9099
+        description: Localhost port the webhook receiver listens on (Grafana's contact point targets it).
+      alert_agent_src_dir:
+        type: str
+        description: Controller-side path to the repo's alert-agent/ source dir. Defaults relative to playbook_dir; molecule overrides.
+      alert_agent_secret_name:
+        type: str
+        default: group5-procal-ai-sm
+        description: Secrets Manager secret NAME holding llm_proxy_api_key + discord_webhook_url.
+      alert_agent_llm_proxy_url:
+        type: str
+        default: https://llm.devopsinstitute.id
+        description: OpenAI-compatible LLM proxy base URL.
+      alert_agent_llm_model:
+        type: str
+        default: ""
+        description: Model id from proxy discovery (Haiku-class). Empty disables LLM calls (follow-ups drop, fail-soft).
+      alert_agent_mcp_url:
+        type: str
+        default: http://localhost:8088/mcp
+        description: Person A's MCP server (streamable HTTP) exposing the observability tools.
+      alert_agent_service_state:
+        type: str
+        default: started
+        choices: [started, stopped]
+        description: Service state after converge - the agent runs secretless (follow-ups disabled), so molecule keeps it started.

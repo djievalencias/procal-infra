@@ -1,0 +1,10 @@
+---
+alert_agent_dir: /opt/alert-agent
+alert_agent_user: alert-agent
+alert_agent_port: 9099
+alert_agent_src_dir: "{{ playbook_dir }}/../../alert-agent"
+alert_agent_secret_name: group5-procal-ai-sm
+alert_agent_llm_proxy_url: https://llm.devopsinstitute.id
+alert_agent_llm_model: ""
+alert_agent_mcp_url: http://localhost:8088/mcp
+alert_agent_service_state: started

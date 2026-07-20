@@ -1,0 +1,6 @@
+---
+- name: Restart alert-agent
+  ansible.builtin.systemd:
+    name: alert-agent
+    state: restarted
+    daemon_reload: true
