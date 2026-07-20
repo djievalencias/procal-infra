@@ -19,26 +19,46 @@ Grafana alerting ─contact point: Discord──────► Discord         
 alert-agent ─follow-up "likely cause" embed──► same Discord channel
 ```
 
-We consume Person A's **MCP tools**; we never query Loki/Mimir directly.
+We consume the MCP server's tools; we never query Loki/Mimir directly.
+
+## Code map
+
+```
+agent.py        entrypoint: HTTP receiver (200-first, background thread) + startup
+config.py       ALL settings + runtime secret fetch (read via config.X — never from-import
+                mutable values, or you snapshot the empty pre-secret string)
+guardrails.py   skip checks + per-groupKey cooldown (before any token is spent)
+llm.py          OpenAI-compatible proxy client + the system prompt
+investigate.py  the capped MCP tool loop (async — its docstring maps the sync/async hops)
+notify.py       blue Discord embed + cost footer
+worker.py       process(): guardrails -> investigate -> notify (never raises)
+```
 
 ## Build status
 
 - [x] **Day 1** — receiver (`200`-then-background-thread) + guardrails (resolved-skip,
       5-min cooldown per groupKey, malformed-skip). No external deps.
-- [ ] **Day 2** — MCP tool-loop against the proxy + Discord delivery.
-- [ ] **Day 3** — `alert_agent` ansible role + fire drill.
+- [x] **Day 2** — MCP tool-loop (capped: 5 iters / ~8k tokens / 30s per tool) +
+      Discord embed delivery with the cost footer.
+- [x] **Day 3** — `alert_agent` ansible role (venv + hardened unit, molecule) wired
+      into `site.yml`; remaining: proxy discovery, MCP integration, the drills.
 
-## Run it locally (day-1 slice — no MCP, no proxy, no Grafana needed)
+## Poke it locally (no MCP, no proxy, no Grafana needed)
 
 ```bash
 cd alert-agent
 python3 agent.py                       # listens on 127.0.0.1:9099
 
-# in another terminal — canned replays:
-curl -sS -X POST localhost:9099 --data @testdata/firing.json    ; echo   # -> logs "would investigate: ... maps ... staging"
-curl -sS -X POST localhost:9099 --data @testdata/resolved.json  ; echo   # -> logs "skip: resolved and nothing firing"
-curl -sS -X POST localhost:9099 --data @testdata/firing.json    ; echo   # -> logs "skip: cooldown active ..." (2nd within 5 min)
-curl -sS -X POST localhost:9099 --data 'not json'               ; echo   # -> 200, logs "malformed request body; dropping"
+# in another terminal — a canned firing alert (inline; adapted from the Grafana webhook shape):
+curl -sS -X POST localhost:9099 -H 'Content-Type: application/json' -d '{
+  "status": "firing", "groupKey": "local-test",
+  "alerts": [{ "status": "firing",
+    "labels": { "alertname": "AppTargetDown", "severity": "critical", "service": "maps", "env": "staging" },
+    "annotations": { "summary": "maps down", "description": "maps (staging) returned up=0" } }]
+}'; echo   # -> logs "investigating: ... maps ... staging" (then degrades fail-soft without LLM config)
+
+curl -sS -X POST localhost:9099 --data 'not json'; echo   # -> 200, logs "malformed request body; dropping"
+# repeat the first curl within 5 min -> logs "skip: cooldown active ..."
 ```
 
 Every request returns `{"status":"accepted"}` **immediately**; the outcome shows

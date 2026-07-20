@@ -40,3 +40,4 @@
   become: true
   roles:
     - grafana
+    - alert_agent

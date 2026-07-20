@@ -1,0 +1,53 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Stat the install artifacts
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      register: alert_agent_files
+      loop:
+        - /opt/alert-agent/agent.py
+        - /opt/alert-agent/.venv/bin/python
+        - /opt/alert-agent/alert-agent.env
+        - /etc/systemd/system/alert-agent.service
+
+    - name: Assert code, venv, env file and unit exist
+      ansible.builtin.assert:
+        that:
+          - alert_agent_files.results[0].stat.exists
+          - alert_agent_files.results[1].stat.exists
+          - alert_agent_files.results[2].stat.exists
+          - alert_agent_files.results[2].stat.mode == '0600'
+          - alert_agent_files.results[3].stat.exists
+
+    - name: Read the unit service state
+      ansible.builtin.systemd:
+        name: alert-agent
+      register: alert_agent_svc
+
+    - name: Assert the service is enabled and running (secretless fail-soft posture)
+      ansible.builtin.assert:
+        that:
+          - alert_agent_svc.status.UnitFileState == 'enabled'
+          - alert_agent_svc.status.ActiveState == 'active'
+
+    - name: POST a canned firing alert at the receiver
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9099/
+        method: POST
+        body_format: json
+        body:
+          status: firing
+          groupKey: molecule-test
+          alerts:
+            - status: firing
+              labels: { alertname: MoleculeTest, service: maps, env: staging }
+              annotations: { summary: test }
+        status_code: 200
+      register: alert_agent_post
+
+    - name: Assert the receiver answered 200 accepted immediately
+      ansible.builtin.assert:
+        that: alert_agent_post.json.status == 'accepted'
