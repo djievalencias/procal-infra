@@ -2,14 +2,12 @@ import asyncio
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
-# One cheap call per backend domain. get_trace is exercised indirectly only —
-# it needs a real trace_id, so the smoke can't call it blind.
 SMOKE_CALLS = [
     ("query_loki", {"logql": '{unit="grafana-server.service"}', "limit": 3}),
     ("get_recent_deploys", {"hours": 48, "limit": 3}),
-    ("query_mimir", {"promql": "up"}),          # guaranteed metric on every box
-    ("search_tempo", {}),                       # empty result is fine; an error is not
-    ("list_active_alerts", {}),                 # may report a missing grafana_sa_token — that's a finding, not a bug
+    ("query_mimir", {"promql": "up"}),
+    ("search_tempo", {}),
+    ("list_active_alerts", {}),
 ]
 
 async def main():

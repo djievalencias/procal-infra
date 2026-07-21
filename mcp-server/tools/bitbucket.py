@@ -57,7 +57,7 @@ def get_recent_deploys(repo: str | None = None, hours: int = 24, limit: int = 10
     """
     try:
         creds = _ai_secret()
-        auth = (creds["ATLASSIAN_EMAIL"], creds["ATLASSIAN_API_TOKEN"])
+        auth = (creds["atlassian_email"], creds["atlassian_api_token"])
     except Exception as e:
         return {"error": f"bitbucket credentials unavailable: {e}", "deploys": []}
 
@@ -129,7 +129,7 @@ def get_pipeline_logs(repo: str, build_number: int, step: str | None = None,
     """
     try:
         creds = _ai_secret()
-        auth = (creds["ATLASSIAN_EMAIL"], creds["ATLASSIAN_API_TOKEN"])
+        auth = (creds["atlassian_email"], creds["atlassian_api_token"])
     except Exception as e:
         return {"error": f"bitbucket credentials unavailable: {e}"}
 

@@ -29,11 +29,11 @@ is the next step and must reproduce exactly this:
 | Tool | Status | Backend |
 |---|---|---|
 | `query_loki` | live | `localhost:3100` |
-| `query_mimir` | planned | `localhost:9009/prometheus` |
-| `query_tempo` | planned | `localhost:3200` |
-| `list_active_alerts` | planned | Grafana API `localhost:3000` (service-account token) |
+| `query_mimir` | live | `localhost:9009/prometheus` — PromQL, instant or range; docstring teaches the Alloy metric allowlist |
+| `search_tempo` + `get_trace` | live | `localhost:3200` — trace search (service / error_only / min_duration filters) + per-trace span breakdown |
+| `list_active_alerts` | live | Grafana API `localhost:3000` — service account `mcp-server` (Viewer), token key `grafana_api_token` in the ai-sm secret |
 | `get_pipeline_logs` | live | Bitbucket Pipelines API (same credentials as get_recent_deploys) — fetches a step's log tail; auto-picks the FAILED step when none named |
-| `get_recent_deploys` | live | Bitbucket Pipelines API — Atlassian API token (scope `read:pipeline:bitbucket`, named `procal-mcp-server-pipelines-readonly`, owned by Valen's account; rotation = new token → `put-secret-value` on `group5-procal-ai-sm` → restart the service; secret JSON keys are exactly `ATLASSIAN_EMAIL` + `ATLASSIAN_API_TOKEN` — uppercase, case-sensitive). Credentials fetched at call time from Secrets Manager via the instance role — nothing on disk. Needs `secretsmanager:GetSecretValue` on the ai-sm ARN attached to `iam_grafana`. |
+| `get_recent_deploys` | live | Bitbucket Pipelines API — Atlassian API token (scope `read:pipeline:bitbucket`, named `procal-mcp-server-pipelines-readonly`, owned by Valen's account; rotation = new token → `put-secret-value` on `group5-procal-ai-sm` → restart the service; secret JSON keys are exactly `atlassian_email` + `atlassian_api_token` — lowercase snake_case, case-sensitive, the convention for ALL keys in this secret). Credentials fetched at call time from Secrets Manager via the instance role — nothing on disk. Needs `secretsmanager:GetSecretValue` on the ai-sm ARN attached to `iam_grafana`. |
 
 Every tool follows the same template (see `server.py`): docstring written as
 instructions for a junior SRE (it IS the AI's interface — include real example
