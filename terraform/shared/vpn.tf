@@ -41,3 +41,5 @@ resource "aws_route" "vpn_clients_prod" {
   destination_cidr_block = var.staging_vpn_cidr
   network_interface_id   = module.openvpn_ec2.primary_network_interface_id
 }
+
+# Demo note: replacement procedure is documented in CLAUDE.md (Network / VPN).
