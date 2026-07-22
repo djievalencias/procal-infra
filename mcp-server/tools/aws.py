@@ -27,7 +27,7 @@ def get_aws_state(service: str | None = None) -> dict:
     """
     try:
         ec2 = boto3.client("ec2", region_name=REGION)
-        filters = [{"Name": "tag:Project", "Values": ["procal"]}]
+        filters = [{"Name": "tag:Name", "Values": ["group5-procal-*"]}]
         if service:
             filters.append({"Name": "tag:Service", "Values": [service]})
         instances = []
