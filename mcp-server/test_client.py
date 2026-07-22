@@ -8,6 +8,7 @@ SMOKE_CALLS = [
     ("query_mimir", {"promql": "up"}),
     ("search_tempo", {}),
     ("list_active_alerts", {}),
+    ("get_aws_state", {}),
 ]
 
 async def main():
@@ -17,7 +18,7 @@ async def main():
             tools = await session.list_tools()
             names = sorted(t.name for t in tools.tools)
             print("tools:", names)
-            assert len(names) == 7, f"expected 7 tools, got {len(names)}: {names}"
+            assert len(names) == 8, f"expected 8 tools, got {len(names)}: {names}"
 
             for name, args in SMOKE_CALLS:
                 result = await session.call_tool(name, args)
