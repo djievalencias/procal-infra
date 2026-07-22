@@ -28,6 +28,10 @@ MCP_URL = os.environ.get("MCP_URL", "http://localhost:8088/mcp")  # streamable H
 MAX_TOOL_ITERS = int(os.environ.get("ALERT_AGENT_MAX_ITERS", "5"))
 TOKEN_BUDGET = int(os.environ.get("ALERT_AGENT_TOKEN_BUDGET", "8000"))
 TOOL_TIMEOUT_SECONDS = int(os.environ.get("ALERT_AGENT_TOOL_TIMEOUT", "30"))
+# Cap each tool result before it enters the conversation. Fat results (50 loki
+# lines ≈ 6k tokens) get RE-SENT in every later round's prompt — the drill that
+# spent 21.6k against an 8k budget was mostly this. Chars, not tokens: cheap proxy.
+TOOL_RESULT_MAX_CHARS = int(os.environ.get("ALERT_AGENT_TOOL_RESULT_MAX_CHARS", "4000"))
 
 # --- secrets (never touch disk) ----------------------------------------------------
 # The unit passes only the secret NAME; load_secrets() pulls the values into memory

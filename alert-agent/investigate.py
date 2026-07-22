@@ -49,8 +49,13 @@ async def _run_tool(session, call: dict) -> str:
         args = json.loads(fn.get("arguments") or "{}")
         result = await asyncio.wait_for(
             session.call_tool(name, args), timeout=config.TOOL_TIMEOUT_SECONDS)
-        log.info("tool ok: %s", name)
-        return _mcp_result_text(result)
+        text = _mcp_result_text(result)
+        # Truncate BEFORE it enters the conversation: every later round re-sends
+        # the whole history, so an oversized result is paid for again and again.
+        if len(text) > config.TOOL_RESULT_MAX_CHARS:
+            text = text[:config.TOOL_RESULT_MAX_CHARS] + "\n…[truncated — narrow the query for more]"
+        log.info("tool ok: %s (%d chars)", name, len(text))
+        return text
     except asyncio.TimeoutError:
         log.warning("tool timeout: %s", name)
         return json.dumps({"error": "timeout"})
