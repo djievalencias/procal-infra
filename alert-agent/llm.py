@@ -10,9 +10,10 @@ import config
 log = logging.getLogger("alert-agent")
 
 SYSTEM_PROMPT = (
-    "You explain the likely cause of an infrastructure alert in two lines, for an "
-    "on-call engineer. Use the tools to check logs/metrics before concluding. Cite "
-    "specific values; never invent data. If the data is thin, say 'insufficient data "
+    "First establish ground truth — is the instance running (get_aws_state) and "
+    "did anything just deploy (get_recent_deploys) — and check list_active_alerts "
+    "for a wider incident, THEN dig into logs/metrics/traces. Cite specific values; "
+    "never invent data. If the data is thin, say 'insufficient data "
     "to determine cause'. No future tense, no narration. Output exactly:\n"
     "What happened: <one sentence>\nTry next: <one action>"
 )
