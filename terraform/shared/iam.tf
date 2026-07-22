@@ -97,6 +97,7 @@ module "iam_grafana" {
     ssm        = aws_iam_policy.ssm_access.arn
     s3         = aws_iam_policy.grafana_s3.arn
     ai_secrets = module.secrets.read_policy_arns["ai"]
+    aws_read   = aws_iam_policy.grafana_aws_read.arn
   }
 }
 
@@ -118,9 +119,6 @@ module "iam_gitea_runner" {
   }
 }
 
-# Instance profile for the ephemeral Packer build instance (prod-bake). Carries
-# only SSM core so `packer build` connects over Session Manager (no public SSH /
-# bastion). Profile name is stable — packer/app.pkr.hcl references it by name.
 module "iam_packer_build" {
   source      = "../modules/instance-iam"
   name_prefix = var.name_prefix
@@ -128,4 +126,22 @@ module "iam_packer_build" {
   policy_arns = {
     ssm = aws_iam_policy.ssm_access.arn
   }
+}
+
+resource "aws_iam_policy" "grafana_aws_read" {
+  name        = "${var.name_prefix}-grafana-aws-read-policy"
+  description = "Read-only AWS state for the MCP server's aws-state tool (EC2/ASG/RDS describe)."
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = [
+        "ec2:DescribeInstances",
+        "ec2:DescribeInstanceStatus",
+        "autoscaling:DescribeAutoScalingGroups",
+        "rds:DescribeDBInstances"
+      ]
+      Resource = "*"
+    }]
+  })
 }
